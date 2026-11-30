@@ -193,6 +193,7 @@ test-sources = [ "test/python", "pyproject.toml" ]
 
 [tool.cibuildwheel.linux]
 before-all = "yum install -y curl-devel openssl-devel"
+repair-wheel-command = "bash {project}/cmake/repair-linux-wheel.sh {wheel} {dest_dir}"
 
 [tool.cibuildwheel.macos]
 environment = { MACOSX_DEPLOYMENT_TARGET = "13.3" }

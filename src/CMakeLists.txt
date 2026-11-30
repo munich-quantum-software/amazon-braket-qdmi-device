@@ -17,6 +17,50 @@
 
 include(GNUInstallDirs)
 
+# Match binary distributions to the dependencies used by this build.
+set(notice_dir "${CMAKE_INSTALL_DATADIR}/licenses/${QDMI_TARGET_NAME}")
+if(SKBUILD)
+  set(notice_dir "${SKBUILD_METADATA_DIR}/licenses")
+else()
+  install(
+    FILES "${PROJECT_SOURCE_DIR}/LICENSE"
+    DESTINATION "${notice_dir}"
+    COMPONENT ${QDMI_TARGET_NAME}_Runtime)
+endif()
+FetchContent_GetProperties(qdmi)
+install(
+  FILES "${qdmi_SOURCE_DIR}/LICENSE"
+  DESTINATION "${notice_dir}/qdmi"
+  COMPONENT ${QDMI_TARGET_NAME}_Runtime)
+FetchContent_GetProperties(awssdk)
+if(awssdk_SOURCE_DIR)
+  install(
+    FILES "${awssdk_SOURCE_DIR}/LICENSE.txt" "${awssdk_SOURCE_DIR}/NOTICE.txt"
+    DESTINATION "${notice_dir}/aws-sdk-cpp"
+    COMPONENT ${QDMI_TARGET_NAME}_Runtime)
+  file(
+    GLOB crt_notices
+    RELATIVE "${awssdk_SOURCE_DIR}"
+    "${awssdk_SOURCE_DIR}/crt/aws-crt-cpp/LICENSE*" "${awssdk_SOURCE_DIR}/crt/aws-crt-cpp/NOTICE*"
+    "${awssdk_SOURCE_DIR}/crt/aws-crt-cpp/crt/*/LICENSE*"
+    "${awssdk_SOURCE_DIR}/crt/aws-crt-cpp/crt/*/NOTICE*")
+  foreach(notice IN LISTS crt_notices)
+    get_filename_component(notice_subdir "${notice}" DIRECTORY)
+    install(
+      FILES "${awssdk_SOURCE_DIR}/${notice}"
+      DESTINATION "${notice_dir}/aws-sdk-cpp/${notice_subdir}"
+      COMPONENT ${QDMI_TARGET_NAME}_Runtime)
+  endforeach()
+elseif(AWSSDK_NOTICE_DIR)
+  if(NOT IS_DIRECTORY "${AWSSDK_NOTICE_DIR}")
+    message(FATAL_ERROR "AWSSDK_NOTICE_DIR must contain the installed AWS SDK's notices")
+  endif()
+  install(
+    DIRECTORY "${AWSSDK_NOTICE_DIR}/"
+    DESTINATION "${notice_dir}/aws-sdk-cpp"
+    COMPONENT ${QDMI_TARGET_NAME}_Runtime)
+endif()
+
 # Generate QDMI headers with the specified prefix
 generate_prefixed_qdmi_headers(${QDMI_PREFIX})
 

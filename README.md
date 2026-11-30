@@ -1,6 +1,6 @@
 [![PyPI](https://img.shields.io/pypi/v/amazon-braket-qdmi?logo=pypi&style=flat-square)](https://pypi.org/project/amazon-braket-qdmi/)
 ![OS](https://img.shields.io/badge/os-linux%20%7C%20macos%20%7C%20windows-blue?style=flat-square)
-[![License](https://img.shields.io/badge/license-Apache--2.0%20WITH%20LLVM--exception-blue.svg?style=flat-square)](LICENSE)
+[![License](https://img.shields.io/badge/license-Apache--2.0%20WITH%20LLVM--exception-blue.svg?style=flat-square)](https://github.com/munich-quantum-software/amazon-braket-qdmi-device/blob/main/LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/munich-quantum-software/amazon-braket-qdmi-device/ci.yml?branch=main&style=flat-square&logo=github&label=ci)](https://github.com/munich-quantum-software/amazon-braket-qdmi-device/actions/workflows/ci.yml)
 [![Documentation](https://img.shields.io/readthedocs/amazon-braket-qdmi-device?logo=readthedocs&style=flat-square)](https://amazon-braket-qdmi-device.readthedocs.io/en/stable/)
 [![codecov](https://img.shields.io/codecov/c/github/munich-quantum-software/amazon-braket-qdmi-device?style=flat-square&logo=codecov)](https://codecov.io/gh/munich-quantum-software/amazon-braket-qdmi-device)
@@ -78,4 +78,4 @@ for security and support contacts.
 ## License
 
 The project is licensed under the Apache License 2.0 with LLVM exceptions; see
-[LICENSE](LICENSE).
+[LICENSE](https://github.com/munich-quantum-software/amazon-braket-qdmi-device/blob/main/LICENSE).

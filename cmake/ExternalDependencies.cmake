@@ -89,7 +89,13 @@ if(NOT USE_INSTALLED_AMAZON_BRAKET_QDMI_DEVICE)
   # file systems and hides the components from it, so look for an installed SDK by its own name. A
   # static SDK links ZLIB::ZLIB without finding it.
   find_package(ZLIB QUIET)
-  find_package(AWSSDK ${AWSSDK_VERSION} QUIET COMPONENTS braket s3 sts core)
+  set(AWSSDK_NOTICE_DIR
+      ""
+      CACHE PATH "Notice directory for a packaged, preinstalled AWS SDK")
+  # Wheel builds need the SDK's notices as well as its compiled libraries.
+  if(NOT SKBUILD OR AWSSDK_NOTICE_DIR)
+    find_package(AWSSDK ${AWSSDK_VERSION} QUIET COMPONENTS braket s3 sts core)
+  endif()
   if(NOT AWSSDK_FOUND)
     FetchContent_Declare(
       awssdk
