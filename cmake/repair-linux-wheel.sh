@@ -40,7 +40,7 @@ for library in "$package"/*.libs/*.so*; do
   fi
   mkdir -p "$notices"
   while IFS=$'\t' read -r file flags; do
-    if [[ $flags == *l* && -f "$file" ]]; then
+    if [[ -f "$file" && ( $flags == *l* || ${file##*/} == NOTICE* ) ]]; then
       cp --parents "$file" "$notices"
     fi
   done < <(rpm -q --queryformat '[%{FILENAMES}\t%{FILEFLAGS:fflags}\n]' "$owner")

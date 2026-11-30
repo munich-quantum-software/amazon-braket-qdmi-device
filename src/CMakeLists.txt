@@ -41,9 +41,14 @@ if(awssdk_SOURCE_DIR)
   file(
     GLOB crt_notices
     RELATIVE "${awssdk_SOURCE_DIR}"
-    "${awssdk_SOURCE_DIR}/crt/aws-crt-cpp/LICENSE*" "${awssdk_SOURCE_DIR}/crt/aws-crt-cpp/NOTICE*"
+    "${awssdk_SOURCE_DIR}/crt/aws-crt-cpp/LICENSE*"
+    "${awssdk_SOURCE_DIR}/crt/aws-crt-cpp/NOTICE*"
     "${awssdk_SOURCE_DIR}/crt/aws-crt-cpp/crt/*/LICENSE*"
-    "${awssdk_SOURCE_DIR}/crt/aws-crt-cpp/crt/*/NOTICE*")
+    "${awssdk_SOURCE_DIR}/crt/aws-crt-cpp/crt/*/NOTICE*"
+    "${awssdk_SOURCE_DIR}/crt/aws-crt-cpp/crt/aws-lc/third_party/fiat/LICENSE"
+    "${awssdk_SOURCE_DIR}/crt/aws-crt-cpp/crt/aws-lc/third_party/s2n-bignum/s2n-bignum-imported/LICENSE"
+    "${awssdk_SOURCE_DIR}/crt/aws-crt-cpp/crt/aws-lc/third_party/jitterentropy/jitterentropy-library/LICENSE"
+  )
   foreach(notice IN LISTS crt_notices)
     get_filename_component(notice_subdir "${notice}" DIRECTORY)
     install(
@@ -52,7 +57,11 @@ if(awssdk_SOURCE_DIR)
       COMPONENT ${QDMI_TARGET_NAME}_Runtime)
   endforeach()
 elseif(AWSSDK_NOTICE_DIR)
-  if(NOT IS_DIRECTORY "${AWSSDK_NOTICE_DIR}")
+  file(
+    GLOB_RECURSE supplied_notices
+    LIST_DIRECTORIES FALSE
+    "${AWSSDK_NOTICE_DIR}/*")
+  if(NOT supplied_notices)
     message(FATAL_ERROR "AWSSDK_NOTICE_DIR must contain the installed AWS SDK's notices")
   endif()
   install(
