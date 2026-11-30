@@ -2380,7 +2380,9 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::fetchResultManifest() const
   if (status == QDMI_JOB_STATUS_CANCELED) {
     const std::scoped_lock lock(jobMutex_);
     if (!retrieved_ && !submissionStarted_) {
-      programStatuses_.assign(programs_.size(), QDMI_JOB_STATUS_CANCELED);
+      if (programStatuses_.empty()) {
+        programStatuses_.assign(programs_.size(), QDMI_JOB_STATUS_CANCELED);
+      }
       return QDMI_SUCCESS;
     }
   }
