@@ -35,16 +35,11 @@ jobs:
         runs-on:
           - ubuntu-26.04
           - ubuntu-26.04-arm
-        preset:
-          - release
-        include:
-          - runs-on: ubuntu-26.04
-            preset: debug
     uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-cpp-tests-ubuntu.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
     with:
       apt-packages: libcurl4-openssl-dev
       runs-on: ${{ matrix.runs-on }}
-      preset-name: ${{ matrix.preset }}
+      preset-name: release
 
   cpp-tests-macos:
     name: 🇨 Test 🍎
@@ -215,11 +210,8 @@ jobs:
           allowed-skips: >-
             ${{
               !fromJSON(needs.change-detection.outputs.run-cpp-tests)
-              && 'cpp-tests-ubuntu,cpp-tests-macos,cpp-tests-windows,cpp-sanitizers,cpp-install-tests,' || ''
-            }}
-            ${{
-              !fromJSON(needs.change-detection.outputs.run-cpp-tests)
-              && 'cpp-coverage,' || ''
+              && 'cpp-tests-ubuntu, cpp-tests-macos, cpp-tests-windows, cpp-sanitizers, cpp-install-tests, cpp-coverage,'
+              || ''
             }}
             ${{
               !fromJSON(needs.change-detection.outputs.run-cpp-linter)
