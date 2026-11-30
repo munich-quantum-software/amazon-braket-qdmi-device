@@ -21,8 +21,9 @@ from __future__ import annotations
 
 import ctypes
 import json
+import sys
 from importlib import import_module
-from importlib.metadata import entry_points
+from importlib.metadata import distribution, entry_points
 from pathlib import Path
 
 from amazon.braket.qdmi import (
@@ -41,6 +42,19 @@ def test_version_exists() -> None:
     assert __version__
     assert isinstance(__version__, str)
     assert len(__version__) > 0
+
+
+def test_distribution_carries_native_notices() -> None:
+    """Keep the bundled dependency notices in the installed distribution."""
+    files = distribution("amazon-braket-qdmi").files
+    assert files is not None
+    notices = [path for path in files if ".dist-info/licenses/" in path.as_posix()]
+    assert any(path.as_posix().endswith("/qdmi/LICENSE") for path in notices)
+    assert any("/aws-sdk-cpp/" in path.as_posix() for path in notices)
+    repaired = [path for path in files if any(part.endswith((".libs", ".dylibs")) for part in path.parts)]
+    if repaired:
+        assert sys.platform.startswith("linux"), f"Check the notices for repaired libraries: {repaired}"
+        assert any("/licenses/rpm/" in path.as_posix() for path in notices)
 
 
 def test_qdmi_device_metadata() -> None:

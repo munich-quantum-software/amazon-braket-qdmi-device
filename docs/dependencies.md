@@ -35,3 +35,8 @@ Building the Python package also requires Python 3.11.5 or later and the build
 backend declared in `pyproject.toml`. Documentation uses Sphinx and Doxygen. See
 {doc}`installation` for build commands and {doc}`development` for tests and
 documentation builds.
+
+Wheel builds fetch the AWS SDK so its notices match the compiled libraries. To
+use an installed SDK in a wheel, set the CMake option `AWSSDK_NOTICE_DIR` to a
+directory containing its license and third-party notices. Linux wheel repair
+also includes the RPM notices for the runtime libraries that auditwheel bundles.
