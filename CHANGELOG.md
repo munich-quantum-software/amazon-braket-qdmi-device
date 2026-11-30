@@ -19,6 +19,8 @@ releases may include breaking changes.
 
 ### Changed
 
+- 📦 Ship dependency notices with native distributions and link to the project
+  license from PyPI ([#343]) ([**@marcelwa**]).
 - ⬆️ Update the AWS SDK for C++ to 1.11.936 ([#330]).
 - ⚡️ Request QuantumTask queue information only when querying a task's queue
   position ([#326]) ([**@kshitijc**], [**@burgholzer**]).
@@ -354,6 +356,7 @@ _This is the initial release of the `amazon-braket-qdmi-device` project._
 
 <!-- Contributor -->
 
+[#343]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/343
 [**@flowerthrower**]: https://github.com/flowerthrower
 [**@marcelwa**]: https://github.com/marcelwa
 [**@burgholzer**]: https://github.com/burgholzer
