@@ -41,14 +41,16 @@ if(awssdk_SOURCE_DIR)
   file(
     GLOB crt_notices
     RELATIVE "${awssdk_SOURCE_DIR}"
-    "${awssdk_SOURCE_DIR}/crt/aws-crt-cpp/LICENSE*"
-    "${awssdk_SOURCE_DIR}/crt/aws-crt-cpp/NOTICE*"
+    "${awssdk_SOURCE_DIR}/crt/aws-crt-cpp/LICENSE*" "${awssdk_SOURCE_DIR}/crt/aws-crt-cpp/NOTICE*"
     "${awssdk_SOURCE_DIR}/crt/aws-crt-cpp/crt/*/LICENSE*"
-    "${awssdk_SOURCE_DIR}/crt/aws-crt-cpp/crt/*/NOTICE*"
-    "${awssdk_SOURCE_DIR}/crt/aws-crt-cpp/crt/aws-lc/third_party/fiat/LICENSE"
-    "${awssdk_SOURCE_DIR}/crt/aws-crt-cpp/crt/aws-lc/third_party/s2n-bignum/s2n-bignum-imported/LICENSE"
-    "${awssdk_SOURCE_DIR}/crt/aws-crt-cpp/crt/aws-lc/third_party/jitterentropy/jitterentropy-library/LICENSE"
-  )
+    "${awssdk_SOURCE_DIR}/crt/aws-crt-cpp/crt/*/NOTICE*")
+  foreach(component IN ITEMS fiat s2n-bignum/s2n-bignum-imported
+                             jitterentropy/jitterentropy-library)
+    set(component_dir "crt/aws-crt-cpp/crt/aws-lc/third_party/${component}")
+    if(IS_DIRECTORY "${awssdk_SOURCE_DIR}/${component_dir}")
+      list(APPEND crt_notices "${component_dir}/LICENSE")
+    endif()
+  endforeach()
   foreach(notice IN LISTS crt_notices)
     get_filename_component(notice_subdir "${notice}" DIRECTORY)
     install(
