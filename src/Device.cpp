@@ -1153,15 +1153,14 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::setParameter(
     return QDMI_ERROR_BADSTATE;
   }
 
-  const bool capabilityProbe = value == nullptr && size == 0;
   const bool isSupportedParam =
       param == AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_DEVICEARN ||
       param == AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_REGION ||
       param == AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_RESERVATION_ARN;
-  if (capabilityProbe) {
+  if (value == nullptr) {
     return isSupportedParam ? QDMI_SUCCESS : QDMI_ERROR_NOTSUPPORTED;
   }
-  if (value == nullptr || size == 0) {
+  if (size == 0) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
 
@@ -1775,11 +1774,10 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::setParameter(
   if (submitting_ || status_.load() != QDMI_JOB_STATUS_CREATED) {
     return QDMI_ERROR_BADSTATE;
   }
-  const bool capabilityProbe = value == nullptr && size == 0;
-  if (capabilityProbe) {
+  if (value == nullptr) {
     return QDMI_SUCCESS;
   }
-  if (value == nullptr || size == 0) {
+  if (size == 0) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
   if (param == QDMI_DEVICE_JOB_PARAMETER_SHOTSNUM) {
@@ -1901,7 +1899,8 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::queryProperty(
     ADD_STRING_PROPERTY(QDMI_DEVICE_JOB_PROPERTY_ID, taskArn_.c_str(), prop,
                         size, value, sizeRet)
   }
-  if (prop == QDMI_DEVICE_JOB_PROPERTY_PROGRAMSNUM && programs_.empty()) {
+  if (programs_.empty() && (prop == QDMI_DEVICE_JOB_PROPERTY_PROGRAMFORMAT ||
+                            prop == QDMI_DEVICE_JOB_PROPERTY_PROGRAMSNUM)) {
     return QDMI_ERROR_BADSTATE;
   }
   ADD_SINGLE_VALUE_PROPERTY(QDMI_DEVICE_JOB_PROPERTY_PROGRAMSNUM, size_t,
@@ -1946,7 +1945,7 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::submit() -> QDMI_STATUS try {
       return QDMI_ERROR_BADSTATE;
     }
     if (programs_.empty() || session_->getDeviceArn().empty()) {
-      return QDMI_ERROR_INVALIDARGUMENT;
+      return QDMI_ERROR_BADSTATE;
     }
     localPrograms = programs_;
     submitting_ = true;
