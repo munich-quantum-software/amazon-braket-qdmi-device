@@ -135,3 +135,11 @@ Slurm license counts are independent of AWS quotas and authorization.
 | `BUILD_AMAZON_BRAKET_LIVE_TESTS`          | `OFF`   | Register tests that access AWS and may submit paid tasks      |
 | `USE_INSTALLED_AMAZON_BRAKET_QDMI_DEVICE` | `OFF`   | Use an installed device library when building tests           |
 | `CMAKE_PREFIX_PATH`                       | --      | Search prefix for installed dependencies                      |
+
+## Native CMake package
+
+Download the archive for your platform and its `SHA256SUMS` file from the
+[GitHub release](https://github.com/munich-quantum-software/amazon-braket-qdmi-device/releases).
+Verify the archive checksum and extract it. Set `CMAKE_PREFIX_PATH` to the
+extracted `amazon-braket-qdmi-device` directory when configuring a consumer that
+calls `find_package(amazon-braket-qdmi-device CONFIG REQUIRED)`.
