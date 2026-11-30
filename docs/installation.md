@@ -143,3 +143,8 @@ Download the archive for your platform and its `SHA256SUMS` file from the
 Verify the archive checksum and extract it. Set `CMAKE_PREFIX_PATH` to the
 extracted `amazon-braket-qdmi-device` directory when configuring a consumer that
 calls `find_package(amazon-braket-qdmi-device CONFIG REQUIRED)`.
+
+The platform tag in the filename identifies the operating system and
+architecture. Check the matching entry in `SHA256SUMS` with
+`sha256sum --check --ignore-missing SHA256SUMS`. On Windows, add the extracted
+`bin` directory to `PATH` when running the consumer.

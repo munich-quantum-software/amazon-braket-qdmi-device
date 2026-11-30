@@ -12,6 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
+- 📦 Publish tested C++ archives for Linux, macOS, and Windows ([#342])
+  ([**@marcelwa**]).
 - 📦 Provide Windows ARM64 wheels for the native Amazon Braket QDMI device
   ([#336]) ([**@burgholzer**]).
 
@@ -299,6 +301,7 @@ _This is the initial release of the `amazon-braket-qdmi-device` project._
 
 <!-- PR links -->
 
+[#342]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/342
 [#336]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/336
 [#330]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/330
 [#328]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/328
