@@ -146,3 +146,10 @@ their GitHub environment. The `braket-metadata` role can only read device
 metadata. The `braket-sv1` environment accepts only `main`, and its role can
 submit only to SV1 and use only the automatic `us-east-1` result bucket. Fork
 pull requests receive no OIDC token.
+
+### Native release archives
+
+Push the signed release tag while its matching GitHub release is still a draft.
+The CD workflow attaches native C++ archives for Linux, macOS and Windows and
+checksums to the draft after testing a relocated CMake consumer on each
+platform. Verify the assets before publishing the release.
