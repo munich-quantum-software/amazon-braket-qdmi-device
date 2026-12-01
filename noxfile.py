@@ -27,10 +27,10 @@
 
 from __future__ import annotations
 
-import argparse
 import os
 
 import mqt.nox
+import mqt.nox.utils
 import nox
 
 nox.needs_version = ">=2026.10.20"
@@ -69,18 +69,16 @@ def minimums(session: nox.Session) -> None:
 
 @nox.session(python="3.14", reuse_venv=True)
 def docs(session: nox.Session) -> None:
-    """Build the static guides and native API reference."""
-    parser = argparse.ArgumentParser()
-    parser.add_argument("-b", dest="builder", default="html", help="Build target (default: html)")
-    args, posargs = parser.parse_known_args(session.posargs)
+    """Build documentation.
 
+    Pass ``-b linkcheck`` to check links.
+    """
     session.run(
         "uv",
         "sync",
         "--locked",
         "--only-group",
         "docs",
-        env={"UV_PROJECT_ENVIRONMENT": session.virtualenv.location},
     )
     session.run(
         "cmake",
@@ -98,15 +96,7 @@ def docs(session: nox.Session) -> None:
         "--target",
         "amazon-braket-qdmi-device-docs",
     )
-    session.run(
-        "sphinx-build",
-        "-T",
-        "-W",
-        f"-b={args.builder}",
-        "docs",
-        f"docs/_build/{args.builder}",
-        *posargs,
-    )
+    mqt.nox.utils.run_sphinx(session, sphinx_args=["-W"])
 
 
 if __name__ == "__main__":
