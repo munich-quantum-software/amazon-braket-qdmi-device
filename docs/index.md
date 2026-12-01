@@ -19,7 +19,7 @@ Amazon Braket Hybrid Jobs, pulse-level programs, and non-gate-model devices are
 not exposed by this implementation.
 
 Shared QDMI application examples live in
-[MQT Core's guides](https://mqt.readthedocs.io/projects/core/en/latest/qdmi/index.html).
+[MQT Core's guides](https://mqt.readthedocs.io/projects/core/latest/qdmi/index.html).
 Use [MQSC Orchestrator](https://github.com/munich-quantum-software/orchestrator)
 for cluster deployment and Slurm integration.
 

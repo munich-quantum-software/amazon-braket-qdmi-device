@@ -8,7 +8,7 @@ uv pip install "amazon-braket-qdmi[qiskit]"
 
 The adapter exposes the selected Amazon Braket device as a Qiskit `BackendV2`.
 Follow MQT Core's
-[compile-and-run guide](https://mqt.readthedocs.io/projects/core/en/latest/qdmi/qdmi_backend.html)
+[compile-and-run guide](https://mqt.readthedocs.io/projects/core/latest/qdmi/qdmi_backend.html)
 for device-specific compilation and result handling. The device adapts flat
 native OpenQASM programs to the selected simulator or QPU's submission
 requirements. Readout must be terminal.
@@ -69,7 +69,7 @@ permissions.
 MQT Core supplies sampler and estimator interfaces for native Qiskit circuits.
 Prepare measured native circuits before passing them to `backend.sampler()`;
 submission does not perform compilation. See
-[MQT Core's Qiskit integration](https://mqt.readthedocs.io/projects/core/en/latest/qdmi/qdmi_backend.html#qiskit-primitives)
+[MQT Core's Qiskit integration](https://mqt.readthedocs.io/projects/core/latest/qdmi/qdmi_backend.html#qiskit-primitives)
 for primitive usage and result handling.
 
 ## Override the result destination
