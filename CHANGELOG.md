@@ -15,6 +15,11 @@ releases may include breaking changes.
 - 📦 Provide Windows ARM64 wheels for the native Amazon Braket QDMI device
   ([#336]) ([**@burgholzer**]).
 
+### Changed
+
+- ⬆️ Update [munich-quantum-toolkit/workflows] to `v3.0.0` ([#338])
+  ([**@denialhaag**]).
+
 ## [1.4.3] - 2026-11-24
 
 ### Changed
@@ -297,8 +302,13 @@ _This is the initial release of the `amazon-braket-qdmi-device` project._
 [1.0.1]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/releases/tag/v1.0.1
 [1.0.0]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/releases/tag/v1.0.0
 
+[munich-quantum-toolkit/workflows]: https://github.com/munich-quantum-toolkit/workflows
+
 <!-- PR links -->
 
+<!-- PR links (sorted by PR number in descending order) -->
+
+[#338]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/338
 [#336]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/336
 [#330]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/330
 [#328]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/328
