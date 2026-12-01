@@ -192,7 +192,8 @@ test-command = "pytest test/python"
 test-sources = [ "test/python", "pyproject.toml" ]
 
 [tool.cibuildwheel.linux]
-before-all = "yum install -y curl-devel openssl-devel"
+environment = { CMAKE_INCLUDE_PATH = "/usr/include/openssl3", CMAKE_LIBRARY_PATH = "/usr/lib64/openssl3" }
+before-all = "yum install -y openssl3-devel zlib-devel libnghttp2-devel libpsl-devel"
 
 [tool.cibuildwheel.macos]
 environment = { MACOSX_DEPLOYMENT_TARGET = "13.3" }
