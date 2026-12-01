@@ -60,7 +60,7 @@ set(CMAKE_POSITION_INDEPENDENT_CODE
 
 set(QDMI_PREFIX "AMAZON_BRAKET")
 
-option(BUILD_QDMI_DEVICE_DOCS "Build only the native API documentation" OFF)
+option(BUILD_QDMI_DEVICE_DOCS "Build only the C/C++ API documentation" OFF)
 if(BUILD_QDMI_DEVICE_DOCS)
   set(QDMI_DOCS_PUBLIC_HEADERS "include/amazon-braket-qdmi-device/constants.hpp")
   add_subdirectory(docs)
