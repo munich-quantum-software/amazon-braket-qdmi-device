@@ -18,7 +18,7 @@ releases may include breaking changes.
 ### Changed
 
 - ⬆️ Update [munich-quantum-toolkit/workflows] to `v3.0.0` ([#338])
-  ([**@denialhaag**]).
+  ([**@denialhaag**])
 
 ## [1.4.3] - 2026-11-24
 
@@ -302,10 +302,6 @@ _This is the initial release of the `amazon-braket-qdmi-device` project._
 [1.0.1]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/releases/tag/v1.0.1
 [1.0.0]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/releases/tag/v1.0.0
 
-[munich-quantum-toolkit/workflows]: https://github.com/munich-quantum-toolkit/workflows
-
-<!-- PR links -->
-
 <!-- PR links (sorted by PR number in descending order) -->
 
 [#338]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/338
@@ -375,3 +371,4 @@ _This is the initial release of the `amazon-braket-qdmi-device` project._
 [Keep a Changelog]: https://keepachangelog.com/en/1.1.0/
 [Common Changelog]: https://common-changelog.org
 [Semantic Versioning]: https://semver.org/spec/v2.0.0.html
+[munich-quantum-toolkit/workflows]: https://github.com/munich-quantum-toolkit/workflows
