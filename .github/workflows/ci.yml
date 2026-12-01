@@ -4,10 +4,12 @@ on:
     branches:
       - main
   pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
   merge_group:
   workflow_dispatch:
+
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 permissions:
@@ -16,14 +18,14 @@ permissions:
 jobs:
   change-detection:
     name: 🔍 Change
-    permissions:
-      pull-requests: read
     uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-change-detection.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
     with:
       additional-cpp-files: >-
         [".github/workflows/cpp-*.yml", ".github/workflows/live-tests.yml"]
       additional-python-files: >-
         [".github/workflows/live-tests.yml", ".github/workflows/python-*.yml"]
+    permissions:
+      pull-requests: read
 
   cpp-tests-ubuntu:
     name: 🇨 Test 🐧
@@ -79,6 +81,17 @@ jobs:
       runs-on: ${{ matrix.runs-on }}
       preset-name: ${{ matrix.preset }}
 
+  cpp-coverage:
+    name: 🇨 Coverage
+    needs: change-detection
+    if: fromJSON(needs.change-detection.outputs.run-cpp-tests)
+    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-cpp-coverage.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
+    with:
+      apt-packages: libcurl4-openssl-dev
+    permissions:
+      contents: read
+      id-token: write
+
   cpp-sanitizers:
     name: 🇨 Sanitizers
     needs: change-detection
@@ -88,58 +101,6 @@ jobs:
       apt-packages: libcurl4-openssl-dev
       runs-on: ubuntu-26.04
       preset-name: sanitizers
-
-  cpp-coverage:
-    name: 🇨 Coverage
-    needs: change-detection
-    if: fromJSON(needs.change-detection.outputs.run-cpp-tests)
-    permissions:
-      contents: read
-      id-token: write
-    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-cpp-coverage.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
-    with:
-      apt-packages: libcurl4-openssl-dev
-
-  cpp-linter:
-    name: 🇨 Lint
-    needs: change-detection
-    if: fromJSON(needs.change-detection.outputs.run-cpp-linter)
-    permissions:
-      contents: read
-      pull-requests: write
-    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-cpp-linter.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
-    with:
-      apt-packages: libcurl4-openssl-dev
-      files-changed-only: true
-      cpp-linter-extra-args: "-Wunused-template"
-
-  python-tests:
-    name: 🐍 Test
-    needs: change-detection
-    if: fromJSON(needs.change-detection.outputs.run-python-tests)
-    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-python-tests.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
-    with:
-      apt-packages: libcurl4-openssl-dev
-      runs-on: ubuntu-26.04
-      sessions: '["tests", "minimums"]'
-      draft-sessions: '["tests-3.15", "minimums-3.15"]'
-
-  python-coverage:
-    name: 🐍 Coverage
-    needs: python-tests
-    permissions:
-      contents: read
-      id-token: write
-    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-python-coverage.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
-
-  python-linter:
-    name: 🐍 Lint
-    needs: change-detection
-    if: fromJSON(needs.change-detection.outputs.run-python-linter)
-    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-python-linter.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
-    with:
-      enable-ty: true
-      enable-mypy: false
 
   cpp-install-tests:
     name: 📦 C++ installation
@@ -156,6 +117,47 @@ jobs:
     uses: $/.github/workflows/cpp-install-tests.yml
     with:
       runs-on: ${{ matrix.runs-on }}
+
+  cpp-linter:
+    name: 🇨 Lint
+    needs: change-detection
+    if: fromJSON(needs.change-detection.outputs.run-cpp-linter)
+    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-cpp-linter.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
+    with:
+      apt-packages: libcurl4-openssl-dev
+      files-changed-only: true
+      cpp-linter-extra-args: "-Wunused-template"
+    permissions:
+      contents: read
+      pull-requests: write
+
+  python-tests:
+    name: 🐍 Test
+    needs: change-detection
+    if: fromJSON(needs.change-detection.outputs.run-python-tests)
+    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-python-tests.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
+    with:
+      apt-packages: libcurl4-openssl-dev
+      runs-on: ubuntu-26.04
+      sessions: '["tests", "minimums"]'
+      draft-sessions: '["tests-3.15", "minimums-3.15"]'
+
+  python-coverage:
+    name: 🐍 Coverage
+    needs: python-tests
+    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-python-coverage.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
+    permissions:
+      contents: read
+      id-token: write
+
+  python-linter:
+    name: 🐍 Lint
+    needs: change-detection
+    if: fromJSON(needs.change-detection.outputs.run-python-linter)
+    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-python-linter.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
+    with:
+      enable-ty: true
+      enable-mypy: false
 
   packaging:
     name: 🐍 Packaging
@@ -179,15 +181,17 @@ jobs:
         github.event_name != 'pull_request'
         || github.event.pull_request.head.repo.full_name == github.repository
       )
-    permissions:
-      contents: read
-      id-token: write
     uses: $/.github/workflows/live-tests.yml
     with:
       suite: metadata
+    permissions:
+      contents: read
+      id-token: write
 
+  # this job does nothing and is only used for branch protection
   required-checks-pass:
     name: 🚦 Check
+    if: always()
     needs:
       - change-detection
       - cpp-tests-ubuntu
@@ -195,22 +199,22 @@ jobs:
       - cpp-tests-windows
       - cpp-sanitizers
       - cpp-coverage
+      - cpp-install-tests
       - cpp-linter
       - python-tests
       - python-coverage
       - python-linter
-      - cpp-install-tests
       - packaging
       - live-tests
-    if: always()
     runs-on: ubuntu-slim
     steps:
-      - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
+      - name: Decide whether the needed jobs succeeded or failed
+        uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
           allowed-skips: >-
             ${{
               !fromJSON(needs.change-detection.outputs.run-cpp-tests)
-              && 'cpp-tests-ubuntu, cpp-tests-macos, cpp-tests-windows, cpp-sanitizers, cpp-install-tests, cpp-coverage,'
+              && 'cpp-tests-ubuntu, cpp-tests-macos, cpp-tests-windows, cpp-coverage, cpp-sanitizers, cpp-install-tests,'
               || ''
             }}
             ${{

@@ -22,7 +22,7 @@ requires = [ "scikit-build-core>=1.1" ]
 
 [project]
 name = "amazon-braket-qdmi"
-version = "1.4.3"
+version = "1.4.4.dev0"
 description = "Amazon Braket QDMI Device Implementation"
 readme = "README.md"
 license = "Apache-2.0 WITH LLVM-exception"
@@ -68,7 +68,7 @@ qiskit = [
 
 [project.urls]
 Homepage = "https://github.com/munich-quantum-software/amazon-braket-qdmi-device"
-Documentation = "https://amazon-braket-qdmi-device.readthedocs.io/en/stable/"
+Documentation = "https://amazon-braket-qdmi-device.readthedocs.io/stable/"
 Issues = "https://github.com/munich-quantum-software/amazon-braket-qdmi-device/issues"
 
 [project.scripts]
@@ -117,7 +117,6 @@ test-base = [
   "pytest>=9.1.1",
   "pytest-console-scripts>=1.4.1",
   "pytest-cov>=7.1",
-  "pytest-sugar>=1.1.1",
   "pytest-xdist>=3.8",
 ]
 
