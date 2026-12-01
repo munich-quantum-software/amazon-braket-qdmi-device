@@ -31,13 +31,29 @@ function(run)
   execute_process(COMMAND ${ARGV} COMMAND_ERROR_IS_FATAL ANY)
 endfunction()
 
+if(CMAKE_HOST_APPLE)
+  # Use the AWS SDK's bundled s2n with OpenSSL 3.
+  list(APPEND configure_args -DCMAKE_DISABLE_FIND_PACKAGE_s2n=ON)
+  find_program(HOMEBREW brew)
+  if(HOMEBREW AND NOT DEFINED ENV{OPENSSL_ROOT_DIR})
+    execute_process(
+      COMMAND "${HOMEBREW}" --prefix openssl@3
+      OUTPUT_VARIABLE openssl_prefix
+      OUTPUT_STRIP_TRAILING_WHITESPACE)
+    if(IS_DIRECTORY "${openssl_prefix}")
+      list(APPEND configure_args "-DOPENSSL_ROOT_DIR=${openssl_prefix}")
+    endif()
+  endif()
+endif()
+
 run("${CMAKE_COMMAND}"
     -S
     "${source}"
     -B
     "${work}/producer"
     -DCMAKE_BUILD_TYPE=Release
-    -DBUILD_AMAZON_BRAKET_TESTS=OFF)
+    -DBUILD_AMAZON_BRAKET_TESTS=OFF
+    ${configure_args})
 run("${CMAKE_COMMAND}" --build "${work}/producer" --config Release)
 foreach(component Runtime Development)
   run("${CMAKE_COMMAND}"
@@ -68,7 +84,7 @@ file(
   "${consumer}/CMakeLists.txt"
   CONTENT
   [=[
-cmake_minimum_required(VERSION 3.24)
+cmake_minimum_required(VERSION 3.28)
 project(installed-consumer LANGUAGES C)
 find_package(@package@ REQUIRED CONFIG PATHS "@relocated@" NO_DEFAULT_PATH)
 add_executable(consumer main.c)
