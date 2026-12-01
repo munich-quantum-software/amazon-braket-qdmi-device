@@ -22,7 +22,9 @@ requires = [ "scikit-build-core>=1.1" ]
 
 [project]
 name = "amazon-braket-qdmi"
-version = "1.4.3"
+version = "1.5.0.dev0"
+import-names = [ "amazon.braket.qdmi" ]
+import-namespaces = [ "amazon", "amazon.braket" ]
 description = "Amazon Braket QDMI Device Implementation"
 readme = "README.md"
 license = "Apache-2.0 WITH LLVM-exception"
@@ -48,7 +50,6 @@ classifiers = [
   "Topic :: Scientific/Engineering :: Quantum Computing",
   "Typing :: Typed",
 ]
-dynamic = [ "import-names", "import-namespaces" ]
 
 [[project.authors]]
 name = "Patrick Hopf"
@@ -68,7 +69,7 @@ qiskit = [
 
 [project.urls]
 Homepage = "https://github.com/munich-quantum-software/amazon-braket-qdmi-device"
-Documentation = "https://amazon-braket-qdmi-device.readthedocs.io/en/stable/"
+Documentation = "https://amazon-braket-qdmi-device.readthedocs.io/stable/"
 Issues = "https://github.com/munich-quantum-software/amazon-braket-qdmi-device/issues"
 
 [project.scripts]
@@ -98,7 +99,8 @@ amazon-braket-qdmi = "amazon.braket.qdmi.__main__:main"
 dev = [
   { include-group = "build" },
   { include-group = "test" },
-  "nox>=2026.8.10",
+  "mqt-nox~=1.0.2",
+  "nox>=2026.10.20",
 ]
 test = [
   { include-group = "test-base" },
@@ -117,7 +119,6 @@ test-base = [
   "pytest>=9.1.1",
   "pytest-console-scripts>=1.4.1",
   "pytest-cov>=7.1",
-  "pytest-sugar>=1.1.1",
   "pytest-xdist>=3.8",
 ]
 
@@ -309,8 +310,6 @@ log_level = "INFO"
 strict = true
 
 
-[tool.coverage]
-
 [tool.coverage.run]
 source = [ "amazon.braket.qdmi" ]
 parallel = true
@@ -323,11 +322,14 @@ core = "sysmon"
 source = [ "python/amazon/braket/qdmi", "*/site-packages/amazon/braket/qdmi" ]
 
 [tool.coverage.report]
+precision = 1
 exclude_also = [
   "@overload",                 # Overloads are only for static typing
   '\.\.\.',
   "def __dir__()",             # Ignore __dir__ method that exists mainly for better IDE support
   "if TYPE_CHECKING:",
   "raise AssertionError",
-  "raise NotImplementedError"
+  "raise NotImplementedError",
 ]
+skip_empty = true
+show_missing = true

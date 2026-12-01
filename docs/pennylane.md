@@ -60,7 +60,7 @@ basis and terminal readout. Analytic execution, pulse programs, and adaptive
 mid-circuit measurement are unsupported.
 
 See
-[MQT Core's PennyLane guide](https://mqt.readthedocs.io/projects/core/en/latest/qdmi/pennylane_device.html)
+[MQT Core's PennyLane guide](https://mqt.readthedocs.io/projects/core/latest/qdmi/pennylane_device.html)
 for QNodes, gradients, batching, open QDMI handles, and the complete MaxCut QAOA
 example. Shared cluster setup and job submission live in
 [MQSC Orchestrator](https://github.com/munich-quantum-software/orchestrator).

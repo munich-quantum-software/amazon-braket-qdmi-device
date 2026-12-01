@@ -86,7 +86,7 @@ cmake --build build
 
 MQT Core implements the QDMI Client Interface and loads this device library
 through its builtin driver. The C++ client requires an
-[MQT Core source installation](https://mqt.readthedocs.io/projects/core/en/latest/installation.html#integrating-mqt-core-into-your-project)
+[MQT Core source installation](https://mqt.readthedocs.io/projects/core/latest/installation.html#integrating-mqt-core-into-your-project)
 with the `Development` component. The installed CMake target identifies its
 device manifest through `QDMI_MANIFEST_NAME`. The manifest contains the stable
 device IDs, symbol prefix, and relative library paths. An application can copy

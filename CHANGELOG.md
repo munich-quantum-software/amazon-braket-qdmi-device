@@ -15,6 +15,11 @@ releases may include breaking changes.
 - 📦 Provide Windows ARM64 wheels for the native Amazon Braket QDMI device
   ([#336]) ([**@burgholzer**]).
 
+### Changed
+
+- ⬆️ Update [munich-quantum-toolkit/workflows] to `v3.0.0` ([#338])
+  ([**@denialhaag**])
+
 ### Fixed
 
 - 🐛 Build Linux wheels with OpenSSL 3 for both libcurl and the AWS SDK, so the
@@ -302,8 +307,9 @@ _This is the initial release of the `amazon-braket-qdmi-device` project._
 [1.0.1]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/releases/tag/v1.0.1
 [1.0.0]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/releases/tag/v1.0.0
 
-<!-- PR links -->
+<!-- PR links (sorted by PR number in descending order) -->
 
+[#338]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/338
 [#336]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/336
 [#330]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/330
 [#328]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/328
@@ -370,3 +376,4 @@ _This is the initial release of the `amazon-braket-qdmi-device` project._
 [Keep a Changelog]: https://keepachangelog.com/en/1.1.0/
 [Common Changelog]: https://common-changelog.org
 [Semantic Versioning]: https://semver.org/spec/v2.0.0.html
+[munich-quantum-toolkit/workflows]: https://github.com/munich-quantum-toolkit/workflows
