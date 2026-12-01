@@ -20,6 +20,11 @@ releases may include breaking changes.
 - ⬆️ Update [munich-quantum-toolkit/workflows] to `v3.0.0` ([#338])
   ([**@denialhaag**])
 
+### Fixed
+
+- 🐛 Build Linux wheels with OpenSSL 3 for both libcurl and the AWS SDK, so the
+  device loads in applications that already use OpenSSL 3.
+
 ## [1.4.3] - 2026-11-24
 
 ### Changed
