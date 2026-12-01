@@ -21,9 +21,9 @@ jobs:
     uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-change-detection.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
     with:
       additional-cpp-files: >-
-        [".github/workflows/cpp-*.yml", ".github/workflows/live-tests.yml"]
+        [".github/workflows/live-tests.yml"]
       additional-python-files: >-
-        [".github/workflows/live-tests.yml", ".github/workflows/python-*.yml"]
+        [".github/workflows/live-tests.yml"]
     permissions:
       pull-requests: read
 
