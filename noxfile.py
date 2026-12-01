@@ -28,7 +28,6 @@
 from __future__ import annotations
 
 import mqt.nox
-import mqt.nox.utils
 import nox
 
 nox.needs_version = ">=2026.10.20"
@@ -63,34 +62,8 @@ def minimums(session: nox.Session) -> None:
 
 @nox.session(python="3.14", reuse_venv=True)
 def docs(session: nox.Session) -> None:
-    """Build documentation.
-
-    Pass ``-b linkcheck`` to check links.
-    """
-    session.run(
-        "uv",
-        "sync",
-        "--locked",
-        "--only-group",
-        "docs",
-    )
-    session.run(
-        "cmake",
-        "-S",
-        ".",
-        "-B",
-        "build/docs",
-        "-DBUILD_AMAZON_BRAKET_TESTS=OFF",
-        "-DBUILD_AMAZON_BRAKET_QDMI_DOCS=ON",
-    )
-    session.run(
-        "cmake",
-        "--build",
-        "build/docs",
-        "--target",
-        "amazon-braket-qdmi-device-docs",
-    )
-    mqt.nox.utils.run_sphinx(session, sphinx_args=["-W"])
+    """Build the documentation."""
+    mqt.nox.docs(session, install_args=["--all-extras"], sphinx_args=["-E", "-W"])
 
 
 if __name__ == "__main__":

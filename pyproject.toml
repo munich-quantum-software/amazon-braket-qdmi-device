@@ -109,8 +109,9 @@ test = [
 docs = [
   "cmake>=3.28",
   "furo>=2025.12.19",
-  "myst-parser>=5",
-  "sphinx>=9",
+  "myst-nb>=1.4",
+  "sphinx>=9.0.4",
+  "sphinx-autoapi>=3.6.1",
   "sphinx-copybutton>=0.5.2",
   "sphinx-design>=0.7",
 ]

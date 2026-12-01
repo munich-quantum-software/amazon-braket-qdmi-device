@@ -36,19 +36,7 @@ if(BUILD_AMAZON_BRAKET_TESTS)
   list(APPEND FETCH_PACKAGES googletest)
 endif()
 
-# cmake-format: off
-set(QDMI_MINIMUM_VERSION 1.4.0 CACHE STRING "Minimum QDMI version")
-# Use QDMI develop for the exported CMake target version.
-set(QDMI_REV "d336c4ca6e972201f49b834da7d57dcb550f59f7"
-    CACHE STRING "QDMI identifier (tag, branch or commit hash)")
-set(QDMI_REPO_OWNER "Munich-Quantum-Software-Stack"
-    CACHE STRING "QDMI repository owner (change when using a fork)")
-cmake_dependent_option(INSTALL_QDMI "Install QDMI library" ON "INSTALL" OFF)
-# cmake-format: on
-FetchContent_Declare(
-  qdmi
-  GIT_REPOSITORY https://github.com/${QDMI_REPO_OWNER}/qdmi.git
-  GIT_TAG ${QDMI_REV})
+include("${CMAKE_CURRENT_LIST_DIR}/QDMI.cmake")
 list(APPEND FETCH_PACKAGES qdmi)
 
 set(BUILD_TESTING_PREV ${BUILD_TESTING})

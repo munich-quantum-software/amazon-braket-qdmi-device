@@ -1,3 +1,11 @@
+---
+file_format: mystnb
+kernelspec:
+  name: python3
+language_info:
+  name: python
+---
+
 # Installation
 
 See {doc}`dependencies` for native runtime, optional Python adapters, and build
@@ -111,8 +119,12 @@ Python discovers the installed catalogue automatically. Each definition contains
 the device ARN and AWS Region; the AWS SDK resolves credentials when MQT Core
 opens the device.
 
-```python
+```{code-cell} ipython3
 from mqt.core.qdmi import builtin_driver as qdmi_driver
+```
+
+```{code-cell} ipython3
+:tags: [skip-execution]
 
 device = qdmi_driver.open_device("amazon.braket.sv1")
 ```

@@ -1,3 +1,11 @@
+---
+file_format: mystnb
+kernelspec:
+  name: python3
+language_info:
+  name: python
+---
+
 # Qiskit execution through QDMI
 
 Install the package with the Qiskit adapter:
@@ -22,15 +30,21 @@ classical register.
 Concrete IDs use the packaged device ARN and Region. Optional arguments override
 those session defaults.
 
-```python
+```{code-cell} ipython3
 from amazon.braket.qdmi.qiskit import AmazonBraketBackend
+```
+
+```{code-cell} ipython3
+:tags: [skip-execution]
 
 backend = AmazonBraketBackend("amazon.braket.sv1")
 ```
 
 Use the generic entry for a device that is not in the catalogue:
 
-```python
+```{code-cell} ipython3
+:tags: [skip-execution]
+
 backend = AmazonBraketBackend(
     device_arn="arn:aws:braket:::device/quantum-simulator/amazon/sv1",
     region="us-east-1",
@@ -44,17 +58,21 @@ AWS credentials come from the AWS SDK default credential provider chain.
 Running the following example submits one 10-shot QuantumTask to SV1. Configure
 AWS credentials with Braket and S3 access before running it.
 
-```python
+```{code-cell} ipython3
 from qiskit import QuantumCircuit
 
 from amazon.braket.qdmi.qiskit import AmazonBraketBackend
 
-backend = AmazonBraketBackend("amazon.braket.sv1")
 circuit = QuantumCircuit(2)
 circuit.h(0)
 circuit.cx(0, 1)
 circuit.measure_all()
+```
 
+```{code-cell} ipython3
+:tags: [skip-execution]
+
+backend = AmazonBraketBackend("amazon.braket.sv1")
 native = backend.compile(circuit)
 counts = backend.run(native, shots=10).result().get_counts()
 print(counts)
@@ -83,9 +101,13 @@ a pre-provisioned destination is required.
 Open a catalogue ID through the QDMI Client Interface and pass the device to the
 Amazon Braket backend:
 
-```python
+```{code-cell} ipython3
 from amazon.braket.qdmi.qiskit import AmazonBraketBackend
 from mqt.core.qdmi import builtin_driver as qdmi_driver
+```
+
+```{code-cell} ipython3
+:tags: [skip-execution]
 
 backend = AmazonBraketBackend(device=qdmi_driver.open_device("amazon.braket.sv1"))
 ```

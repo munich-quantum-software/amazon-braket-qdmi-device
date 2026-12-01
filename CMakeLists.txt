@@ -60,16 +60,18 @@ set(CMAKE_POSITION_INDEPENDENT_CODE
 
 set(QDMI_PREFIX "AMAZON_BRAKET")
 
+option(BUILD_QDMI_DEVICE_DOCS "Build only the native API documentation" OFF)
+if(BUILD_QDMI_DEVICE_DOCS)
+  set(QDMI_DOCS_PUBLIC_HEADERS "include/amazon-braket-qdmi-device/constants.hpp")
+  add_subdirectory(docs)
+  return()
+endif()
+
 # Check if this is the master project or used via add_subdirectory
 option(BUILD_AMAZON_BRAKET_TESTS "Build tests for the Amazon Braket QDMI device"
        ${PROJECT_IS_TOP_LEVEL})
 option(BUILD_AMAZON_BRAKET_LIVE_TESTS
        "Build tests that access AWS and may submit paid Amazon Braket tasks" OFF)
-option(BUILD_AMAZON_BRAKET_QDMI_DOCS "Build API documentation" OFF)
-
-if(BUILD_AMAZON_BRAKET_QDMI_DOCS AND USE_INSTALLED_AMAZON_BRAKET_QDMI_DEVICE)
-  message(FATAL_ERROR "Documentation requires a source build")
-endif()
 
 if(USE_INSTALLED_AMAZON_BRAKET_QDMI_DEVICE)
   find_package(amazon-braket-qdmi-device ${PROJECT_VERSION} REQUIRED CONFIG)
@@ -87,10 +89,6 @@ set(QDMI_TARGET_NAME "amazon-braket-qdmi-device")
 # add main library code
 if(NOT USE_INSTALLED_AMAZON_BRAKET_QDMI_DEVICE)
   add_subdirectory(src)
-endif()
-
-if(BUILD_AMAZON_BRAKET_QDMI_DOCS)
-  add_subdirectory(docs)
 endif()
 
 # add test code

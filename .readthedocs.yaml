@@ -12,18 +12,14 @@ build:
   apt_packages:
     - doxygen
     - libcurl4-openssl-dev
+    - libssl-dev
+    - zlib1g-dev
   tools:
     python: "3.14"
   jobs:
     install:
-      - uv sync --locked --only-group docs
-    pre_build:
-      - >-
-        cmake -S . -B build/docs
-        -DBUILD_AMAZON_BRAKET_TESTS=OFF -DBUILD_AMAZON_BRAKET_QDMI_DOCS=ON
-      - cmake --build build/docs --target amazon-braket-qdmi-device-docs
+      - uv sync --locked --no-dev --group docs --all-extras
 
-# Let Read the Docs provision uv for the custom install command above.
 python:
   install:
     - method: uv

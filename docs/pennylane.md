@@ -1,3 +1,11 @@
+---
+file_format: mystnb
+kernelspec:
+  name: python3
+language_info:
+  name: python
+---
+
 # PennyLane integration
 
 The Amazon Braket adapter configures MQT Core's QDMI device with the selected
@@ -16,15 +24,21 @@ uv pip install "amazon-braket-qdmi[pennylane]"
 Every installed [catalogue ID](device_catalog.md) is also a PennyLane device
 name. Concrete entries supply the device ARN and Region:
 
-```python
+```{code-cell} ipython3
 import pennylane as qp
+```
+
+```{code-cell} ipython3
+:tags: [skip-execution]
 
 device = qp.device("amazon.braket.sv1", wires=2)
 ```
 
 Use the generic entry point for a device not yet listed in the catalogue:
 
-```python
+```{code-cell} ipython3
+:tags: [skip-execution]
+
 device = qp.device(
     "amazon.braket.default",
     device_arn="arn:aws:braket:::device/quantum-simulator/amazon/sv1",
@@ -43,7 +57,9 @@ destination. See {doc}`configuration` for AWS authentication and S3 permissions.
 
 This finite-shot QNode submits one 1000-shot SV1 task. AWS charges apply:
 
-```python
+```{code-cell} ipython3
+:tags: [skip-execution]
+
 @qp.qnode(device)
 def circuit():
     qp.X(0)
