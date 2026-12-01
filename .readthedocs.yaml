@@ -12,8 +12,6 @@ build:
   apt_packages:
     - doxygen
     - libcurl4-openssl-dev
-    - libssl-dev
-    - zlib1g-dev
   tools:
     python: "3.14"
   jobs:
