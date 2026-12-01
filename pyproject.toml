@@ -23,6 +23,8 @@ requires = [ "scikit-build-core>=1.1" ]
 [project]
 name = "amazon-braket-qdmi"
 version = "1.4.4.dev0"
+import-names = [ "amazon.braket.qdmi" ]
+import-namespaces = [ "amazon", "amazon.braket" ]
 description = "Amazon Braket QDMI Device Implementation"
 readme = "README.md"
 license = "Apache-2.0 WITH LLVM-exception"
@@ -48,7 +50,6 @@ classifiers = [
   "Topic :: Scientific/Engineering :: Quantum Computing",
   "Typing :: Typed",
 ]
-dynamic = [ "import-names", "import-namespaces" ]
 
 [[project.authors]]
 name = "Patrick Hopf"
