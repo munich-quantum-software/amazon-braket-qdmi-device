@@ -20,7 +20,7 @@ cmake_minimum_required(VERSION 3.28...4.5)
 
 project(
   amazon-braket-qdmi-device
-  VERSION 1.4.4
+  VERSION 1.5.0
   LANGUAGES C CXX
   DESCRIPTION "Amazon Braket QDMI Device Implementation")
 
