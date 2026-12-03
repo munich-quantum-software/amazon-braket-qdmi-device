@@ -19,6 +19,7 @@
 
 from __future__ import annotations
 
+import importlib.metadata
 from typing import TYPE_CHECKING
 
 from amazon.braket.qdmi import (
@@ -26,7 +27,6 @@ from amazon.braket.qdmi import (
     AMAZON_BRAKET_QDMI_CMAKE_DIR,
     AMAZON_BRAKET_QDMI_INCLUDE_DIR,
     AMAZON_BRAKET_QDMI_LIBRARY_PATH,
-    __version__,
 )
 
 if TYPE_CHECKING:
@@ -45,7 +45,7 @@ def test_cli_version(script_runner: ScriptRunner) -> None:
     """Test CLI with --version."""
     result = script_runner.run(["amazon-braket-qdmi", "--version"])
     assert result.success
-    assert __version__ in result.stdout
+    assert result.stdout.strip() == importlib.metadata.version("amazon-braket-qdmi")
 
 
 def test_cli_include_dir(script_runner: ScriptRunner) -> None:
