@@ -39,9 +39,9 @@ commands. Keep this file focused on repository-specific guardrails.
 - Keep documentation at its existing source of truth. Link to it instead of
   repeating the same contract in several pages.
 - Group related changes in a concise changelog entry about user-visible
-  behavior. Include the PR and every contributing author as
+  behavior. Include the PR and every human contributor as
   `([#123]) ([**@username**])` and define their links at the bottom of
-  `CHANGELOG.md`.
+  `CHANGELOG.md`. Omit the trailing period after the contributor links.
 - Never edit generated or template-managed files. Make template changes in the
   owning repository.
 - For test-contract audits, read `.agent/AUDITS.md` and use
