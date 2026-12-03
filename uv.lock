@@ -59,6 +59,7 @@ dev = [
 docs = [
     { name = "cmake" },
     { name = "furo" },
+    { name = "mqt-core", extra = ["pennylane", "qiskit"] },
     { name = "myst-nb" },
     { name = "sphinx", version = "9.0.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "sphinx", version = "9.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
@@ -103,6 +104,7 @@ dev = [
 docs = [
     { name = "cmake", specifier = ">=3.28" },
     { name = "furo", specifier = ">=2025.12.19" },
+    { name = "mqt-core", extras = ["pennylane", "qiskit"], specifier = ">=4.2.1" },
     { name = "myst-nb", specifier = ">=1.4" },
     { name = "sphinx", specifier = ">=9.0.4" },
     { name = "sphinx-autoapi", specifier = ">=3.6.1" },
