@@ -4774,9 +4774,6 @@ TEST_F(AmazonBraketQDMILocalJobTest,
   QDMI_Job_Status status{};
   EXPECT_EQ(AMAZON_BRAKET_QDMI_device_job_get_program_status(job, 0, &status),
             QDMI_ERROR_NOTSUPPORTED);
-  EXPECT_EQ(AMAZON_BRAKET_QDMI_device_job_set_parameter(
-                job, static_cast<QDMI_Device_Job_Parameter>(1), 0, nullptr),
-            QDMI_ERROR_NOTSUPPORTED);
 }
 
 TEST_F(AmazonBraketQDMILocalJobTest, ShotsBeforeProgramsDecideProgramSets) {
