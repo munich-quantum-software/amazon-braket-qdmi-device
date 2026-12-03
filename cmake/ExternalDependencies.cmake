@@ -36,17 +36,15 @@ if(BUILD_AMAZON_BRAKET_TESTS)
   list(APPEND FETCH_PACKAGES googletest)
 endif()
 
-set(QDMI_MINIMUM_VERSION
-    1.4.0
-    CACHE STRING "Minimum QDMI version")
+# cmake-format: off
+set(QDMI_MINIMUM_VERSION 1.4.0 CACHE STRING "Minimum QDMI version")
 # QDMI source revision.
-set(QDMI_REV
-    "c1641e5da1ce44ad44d70513662d18ddfb5452ef"
+set(QDMI_REV "a980004460f8dc2cbadc4c745333ecf45ac99cc2"
     CACHE STRING "QDMI identifier (tag, branch or commit hash)")
-set(QDMI_REPO_OWNER
-    "Munich-Quantum-Software-Stack"
+set(QDMI_REPO_OWNER "Munich-Quantum-Software-Stack"
     CACHE STRING "QDMI repository owner (change when using a fork)")
 cmake_dependent_option(INSTALL_QDMI "Install QDMI library" ON "INSTALL" OFF)
+# cmake-format: on
 FetchContent_Declare(
   qdmi
   GIT_REPOSITORY https://github.com/${QDMI_REPO_OWNER}/qdmi.git
@@ -93,6 +91,33 @@ if(NOT USE_INSTALLED_AMAZON_BRAKET_QDMI_DEVICE)
   find_package(ZLIB QUIET)
   find_package(AWSSDK ${AWSSDK_VERSION} QUIET COMPONENTS braket s3 sts core)
   if(NOT AWSSDK_FOUND)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND DEFINED ENV{CIBUILDWHEEL})
+      # Use the same OpenSSL for curl and the AWS SDK in Linux wheels.
+      find_package(OpenSSL 3 REQUIRED MODULE)
+      set(USE_OPENSSL
+          ON
+          CACHE BOOL "Use OpenSSL for AWS CRT")
+      set(AWS_USE_CRYPTO_SHARED_LIBS
+          ON
+          CACHE BOOL "Link AWS CRT against shared libcrypto")
+      set(BUILD_CURL_EXE OFF)
+      set(CURL_USE_OPENSSL ON)
+      set(USE_NGHTTP2 ON)
+      FetchContent_Declare(
+        curl
+        URL https://curl.se/download/curl-8.23.0.tar.xz
+        URL_HASH SHA256=8dadd7d2536a314f982ad05a651b713f426bf7d02cc2c76cffb9796f2218e6c5
+        EXCLUDE_FROM_ALL OVERRIDE_FIND_PACKAGE)
+      FetchContent_MakeAvailable(curl)
+      # The AWS SDK checks these features before the curl target has been built.
+      set(CURL_HAS_H2 ON)
+      set(CURL_HAS_TLS_PROXY ON)
+      install(
+        FILES "${curl_SOURCE_DIR}/COPYING"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/${PROJECT_NAME}"
+        RENAME curl.txt
+        COMPONENT ${PROJECT_NAME}_Runtime)
+    endif()
     FetchContent_Declare(
       awssdk
       GIT_REPOSITORY https://github.com/aws/aws-sdk-cpp.git

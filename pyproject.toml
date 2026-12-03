@@ -22,7 +22,9 @@ requires = [ "scikit-build-core>=1.1" ]
 
 [project]
 name = "amazon-braket-qdmi"
-version = "1.4.3"
+version = "1.5.0.dev0"
+import-names = [ "amazon.braket.qdmi" ]
+import-namespaces = [ "amazon", "amazon.braket" ]
 description = "Amazon Braket QDMI Device Implementation"
 readme = "README.md"
 license = "Apache-2.0 WITH LLVM-exception"
@@ -48,7 +50,6 @@ classifiers = [
   "Topic :: Scientific/Engineering :: Quantum Computing",
   "Typing :: Typed",
 ]
-dynamic = [ "import-names", "import-namespaces" ]
 
 [[project.authors]]
 name = "Patrick Hopf"
@@ -68,7 +69,7 @@ qiskit = [
 
 [project.urls]
 Homepage = "https://github.com/munich-quantum-software/amazon-braket-qdmi-device"
-Documentation = "https://amazon-braket-qdmi-device.readthedocs.io/en/stable/"
+Documentation = "https://amazon-braket-qdmi-device.readthedocs.io/stable/"
 Issues = "https://github.com/munich-quantum-software/amazon-braket-qdmi-device/issues"
 
 [project.scripts]
@@ -98,7 +99,8 @@ amazon-braket-qdmi = "amazon.braket.qdmi.__main__:main"
 dev = [
   { include-group = "build" },
   { include-group = "test" },
-  "nox>=2026.8.10",
+  "mqt-nox~=1.0.2",
+  "nox>=2026.10.20",
 ]
 test = [
   { include-group = "test-base" },
@@ -107,8 +109,10 @@ test = [
 docs = [
   "cmake>=3.28",
   "furo>=2025.12.19",
-  "myst-parser>=5",
-  "sphinx>=9",
+  "mqt-core[pennylane,qiskit]>=4.2.1",
+  "myst-nb>=1.4",
+  "sphinx>=9.0.4",
+  "sphinx-autoapi>=3.6.1",
   "sphinx-copybutton>=0.5.2",
   "sphinx-design>=0.7",
 ]
@@ -117,7 +121,6 @@ test-base = [
   "pytest>=9.1.1",
   "pytest-console-scripts>=1.4.1",
   "pytest-cov>=7.1",
-  "pytest-sugar>=1.1.1",
   "pytest-xdist>=3.8",
 ]
 
@@ -139,8 +142,6 @@ BUILD_AMAZON_BRAKET_TESTS = "OFF"
 make-fallback = true
 
 [tool.scikit-build.sdist]
-
-include = [ "python/amazon/braket/qdmi/_version.py" ]
 exclude = [
   "**/docs",
   "**/test",
@@ -156,12 +157,6 @@ install-dir = "amazon/braket/qdmi/data"
 
 [tool.scikit-build.install]
 components = [ "amazon-braket-qdmi-device_Runtime", "amazon-braket-qdmi-device_Development" ]
-
-[[tool.scikit-build.generate]]
-path = "amazon/braket/qdmi/_version.py"
-template = '''
-version = "${version}"
-'''
 
 
 [tool.uv]
@@ -192,7 +187,8 @@ test-command = "pytest test/python"
 test-sources = [ "test/python", "pyproject.toml" ]
 
 [tool.cibuildwheel.linux]
-before-all = "yum install -y curl-devel openssl-devel"
+environment = { CMAKE_INCLUDE_PATH = "/usr/include/openssl3", CMAKE_LIBRARY_PATH = "/usr/lib64/openssl3" }
+before-all = "yum install -y openssl3-devel zlib-devel libnghttp2-devel libpsl-devel"
 
 [tool.cibuildwheel.macos]
 environment = { MACOSX_DEPLOYMENT_TARGET = "13.3" }
@@ -308,8 +304,6 @@ log_level = "INFO"
 strict = true
 
 
-[tool.coverage]
-
 [tool.coverage.run]
 source = [ "amazon.braket.qdmi" ]
 parallel = true
@@ -322,11 +316,14 @@ core = "sysmon"
 source = [ "python/amazon/braket/qdmi", "*/site-packages/amazon/braket/qdmi" ]
 
 [tool.coverage.report]
+precision = 1
 exclude_also = [
   "@overload",                 # Overloads are only for static typing
   '\.\.\.',
   "def __dir__()",             # Ignore __dir__ method that exists mainly for better IDE support
   "if TYPE_CHECKING:",
   "raise AssertionError",
-  "raise NotImplementedError"
+  "raise NotImplementedError",
 ]
+skip_empty = true
+show_missing = true

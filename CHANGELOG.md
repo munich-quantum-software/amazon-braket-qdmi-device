@@ -15,7 +15,12 @@ releases may include breaking changes.
 - 🧪 Check the Braket device against the shared QDMI conformance suite ([#280])
   ([**@marcelwa**], [**@burgholzer**]).
 - 📦 Provide Windows ARM64 wheels for the native Amazon Braket QDMI device
-  ([#336]) ([**@burgholzer**]).
+  ([#336]) ([**@burgholzer**])
+
+### Changed
+
+- ⬆️ Update [munich-quantum-toolkit/workflows] to `v3.0.0` ([#338])
+  ([**@denialhaag**])
 
 ### Fixed
 
@@ -24,24 +29,27 @@ releases may include breaking changes.
 - 🐛 Return `QDMI_ERROR_BADSTATE` when submitting a job without a program or
   querying its unset program format ([#280]) ([**@marcelwa**],
   [**@burgholzer**]).
+- 🐛 Build Linux wheels with OpenSSL 3 for both libcurl and the AWS SDK, so the
+  device loads in applications that already use OpenSSL 3 ([#344])
+  ([**@burgholzer**])
 
 ## [1.4.3] - 2026-11-24
 
 ### Changed
 
-- ⬆️ Update the AWS SDK for C++ to 1.11.936 ([#330]).
+- ⬆️ Update the AWS SDK for C++ to 1.11.936 ([#330])
 - ⚡️ Request QuantumTask queue information only when querying a task's queue
-  position ([#326]) ([**@kshitijc**], [**@burgholzer**]).
+  position ([#326]) ([**@kshitijc**], [**@burgholzer**])
 - ⬆️ Require CMake 3.28 or newer for source builds. Native tests use GoogleTest
-  1.18.0 or newer ([#324], [#328]) ([**@burgholzer**]).
+  1.18.0 or newer ([#324], [#328]) ([**@burgholzer**])
 - 🔧 Fetch the pinned QDMI source by default and check its exported CMake target
-  version ([#322]) ([**@burgholzer**]).
+  version ([#322]) ([**@burgholzer**])
 
 ### Fixed
 
 - 🐛 Report the number of qubits in the exposed topology. This lets clients
   compile for devices such as IQM Garnet when the connectivity graph contains
-  fewer sites than the advertised qubit count ([#327]) ([**@burgholzer**]).
+  fewer sites than the advertised qubit count ([#327]) ([**@burgholzer**])
 
 ## [1.4.2] - 2026-11-23
 
@@ -49,27 +57,27 @@ releases may include breaking changes.
 
 - ⬆️ Update the AWS SDK for C++ to 1.11.935. Users who set
   `AWS_NEW_RETRIES_2026=false` can select legacy retries with
-  `AWS_RETRY_MODE=legacy` ([#320]) ([**@burgholzer**]).
+  `AWS_RETRY_MODE=legacy` ([#320]) ([**@burgholzer**])
 
 ### Fixed
 
 - 🐛 Keep paused Amazon Braket devices queryable and report their status as busy
-  ([#320]) ([**@burgholzer**]).
+  ([#320]) ([**@burgholzer**])
 
 ## [1.4.1] - 2026-11-15
 
 ### Changed
 
-- ⬆️ Update MQT Core to 4.2.1 ([#312]) ([**@marcelwa**], [**@burgholzer**]).
-- ⬆️ Require Python 3.11.5 or newer ([#312]) ([**@burgholzer**]).
+- ⬆️ Update MQT Core to 4.2.1 ([#312]) ([**@marcelwa**], [**@burgholzer**])
+- ⬆️ Require Python 3.11.5 or newer ([#312]) ([**@burgholzer**])
 
 ### Fixed
 
 - 🐛 Find and link an installed AWS SDK on case-sensitive file systems instead
-  of always downloading and building one ([#314]) ([**@burgholzer**]).
+  of always downloading and building one ([#314]) ([**@burgholzer**])
 - 🐛 Decline single programs outside the device's advertised shot range before
   submission, so clients can split or adjust jobs early ([#310])
-  ([**@burgholzer**]).
+  ([**@burgholzer**])
 
 ## [1.4.0] - 2026-11-10
 
@@ -77,33 +85,33 @@ releases may include breaking changes.
 
 - ✨ Expose operation parameter constraints through
   `AMAZON_BRAKET_QDMI_OPERATION_PROPERTY_MQT_PARAMETERS` ([#288])
-  ([**@burgholzer**]).
+  ([**@burgholzer**])
 
 ### Changed
 
-- ⬆️ Update MQT Core to 4.2.0 ([#302]) ([**@denialhaag**]).
+- ⬆️ Update MQT Core to 4.2.0 ([#302]) ([**@denialhaag**])
 - ♻️ Use MQSC Orchestrator for Slurm deployment and monitoring, and remove
   duplicated application examples ([#288], [#302]) ([**@burgholzer**],
-  [**@denialhaag**]).
+  [**@denialhaag**])
 - ♻️ Report fully connected devices through
   `mqt.compiler-target.v1:all-to-all-homogeneous` in device CUSTOM2; their
   coupling map and operation site lists return `QDMI_ERROR_NOTSUPPORTED`
-  ([#288]) ([**@burgholzer**]).
+  ([#288]) ([**@burgholzer**])
 
 ### Fixed
 
 - 🐛 Report native IonQ GPI/GPI2/ZZ capabilities and the ZZ angle range for
-  native compilation and verbatim submission ([#288]) ([**@burgholzer**]).
+  native compilation and verbatim submission ([#288]) ([**@burgholzer**])
 - 🐛 Accept the standard OpenQASM library include and remove it only from the
-  Braket request, preserving stored source ([#288]) ([**@burgholzer**]).
+  Braket request, preserving stored source ([#288]) ([**@burgholzer**])
 - 🐛 Preserve Qiskit classical readout and PennyLane measurement order through
   MQT Core's shared compiler, native serializer, and result layout, including
-  permuted destinations and unused classical bits ([#288]) ([**@burgholzer**]).
+  permuted destinations and unused classical bits ([#288]) ([**@burgholzer**])
 - 🐛 Package native OpenQASM programs for simulator execution or QPU verbatim
-  submission ([#288]) ([**@burgholzer**]).
+  submission ([#288]) ([**@burgholzer**])
 - 🐛 Recover classical outputs from the submitted program, including unused bits
   and empty outputs, for fresh and reopened tasks and ProgramSets ([#288])
-  ([**@burgholzer**]).
+  ([**@burgholzer**])
 
 ## [1.3.1] - 2026-10-16
 
@@ -111,7 +119,7 @@ releases may include breaking changes.
 
 - 🐛 Use Braket's `measuredQubits` metadata to order shots and histogram keys
   consistently across devices, including Rigetti, and reject malformed
-  measurement results ([#270]) ([**@burgholzer**]).
+  measurement results ([#270]) ([**@burgholzer**])
 
 ## [1.3.0] - 2026-10-14
 
@@ -121,31 +129,31 @@ releases may include breaking changes.
   shared Slurm cluster ([#237]) ([**@flowerthrower**], [**@burgholzer**])
 - ✨ Publish an installed QDMI manifest so MQT Core can discover
   `amazon.braket.default` without loading the provider library ([#239])
-  ([**@burgholzer**]).
+  ([**@burgholzer**])
 - ✨ Submit compatible circuits in one native Braket ProgramSet, using separate
-  tasks on devices without ProgramSets ([#245]) ([**@burgholzer**]).
+  tasks on devices without ProgramSets ([#245]) ([**@burgholzer**])
 - ✨ Query indexed program payloads, retain results after partial failure, and
   report canceled programs without a result manifest ([#245])
-  ([**@burgholzer**]).
+  ([**@burgholzer**])
 - ✨ Enable optional AWS SDK logging through `AMAZON_BRAKET_QDMI_LOG_LEVEL` to
   diagnose service errors and retries ([#243]) ([**@burgholzer**])
 
 ### Changed
 
 - ⬆️ Update MQT Core to 4.1.1 ([#263], [#268]) ([**@burgholzer**],
-  [**@denialhaag**]).
-- ⬆️ Update QDMI to 1.4.0 ([#263]) ([**@burgholzer**]).
+  [**@denialhaag**])
+- ⬆️ Update QDMI to 1.4.0 ([#263]) ([**@burgholzer**])
 - ♻️ Use MQT Core's shared Slurm deployment and device-wheel discovery in one
   environment ([#237]) ([**@flowerthrower**], [**@burgholzer**])
 - 👷 Run GitHub Actions, documentation, and Slurm fixture builds on Ubuntu 26.04
   with Slurm 25.11, shared OpenSSL on Linux, and OpenSSL 3 in macOS C++ CI
   ([#233]) ([**@denialhaag**], [**@burgholzer**])
 - ✨ Open Braket devices in independent MQT Core driver sessions while retaining
-  stable-ID SDK entry points ([#239]) ([**@burgholzer**]).
+  stable-ID SDK entry points ([#239]) ([**@burgholzer**])
 - 👷 Enable testing on Python 3.15 ([#258]) ([**@denialhaag**])
 - 💥 Adopt QDMI 1.4 headers and remove the calibration advisory property while
   preserving the remaining enum values for binary compatibility with existing
-  QDMI clients ([#236]) ([**@burgholzer**]).
+  QDMI clients ([#236]) ([**@burgholzer**])
 - ⬆️ Update the AWS SDK for C++ to 1.11.908 ([#241]) ([#233])
   ([**@burgholzer**])
 - 🛡️ Enable the SDK's 2026 retry behavior unless explicitly configured, and
@@ -307,8 +315,10 @@ _This is the initial release of the `amazon-braket-qdmi-device` project._
 [1.0.1]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/releases/tag/v1.0.1
 [1.0.0]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/releases/tag/v1.0.0
 
-<!-- PR links -->
+<!-- PR links (sorted by PR number in descending order) -->
 
+[#344]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/344
+[#338]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/338
 [#336]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/336
 [#330]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/330
 [#328]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/328
@@ -376,3 +386,4 @@ _This is the initial release of the `amazon-braket-qdmi-device` project._
 [Keep a Changelog]: https://keepachangelog.com/en/1.1.0/
 [Common Changelog]: https://common-changelog.org
 [Semantic Versioning]: https://semver.org/spec/v2.0.0.html
+[munich-quantum-toolkit/workflows]: https://github.com/munich-quantum-toolkit/workflows

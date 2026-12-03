@@ -32,15 +32,7 @@ from amazon.braket.qdmi import (
     AMAZON_BRAKET_QDMI_INCLUDE_DIR,
     AMAZON_BRAKET_QDMI_LIBRARY_PATH,
     AMAZON_BRAKET_QDMI_PREFIX,
-    __version__,
 )
-
-
-def test_version_exists() -> None:
-    """Test that __version__ is defined and non-empty."""
-    assert __version__
-    assert isinstance(__version__, str)
-    assert len(__version__) > 0
 
 
 def test_qdmi_device_metadata() -> None:

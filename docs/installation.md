@@ -1,3 +1,11 @@
+---
+file_format: mystnb
+kernelspec:
+  name: python3
+language_info:
+  name: python
+---
+
 # Installation
 
 See {doc}`dependencies` for native runtime, optional Python adapters, and build
@@ -86,7 +94,7 @@ cmake --build build
 
 MQT Core implements the QDMI Client Interface and loads this device library
 through its builtin driver. The C++ client requires an
-[MQT Core source installation](https://mqt.readthedocs.io/projects/core/en/latest/installation.html#integrating-mqt-core-into-your-project)
+[MQT Core source installation](https://mqt.readthedocs.io/projects/core/latest/installation.html#integrating-mqt-core-into-your-project)
 with the `Development` component. The installed CMake target identifies its
 device manifest through `QDMI_MANIFEST_NAME`. The manifest contains the stable
 device IDs, symbol prefix, and relative library paths. An application can copy
@@ -111,8 +119,12 @@ Python discovers the installed catalogue automatically. Each definition contains
 the device ARN and AWS Region; the AWS SDK resolves credentials when MQT Core
 opens the device.
 
-```python
+```{code-cell} ipython3
 from mqt.core.qdmi import builtin_driver as qdmi_driver
+```
+
+```{code-cell} ipython3
+:tags: [skip-execution]
 
 device = qdmi_driver.open_device("amazon.braket.sv1")
 ```
