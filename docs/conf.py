@@ -81,9 +81,6 @@ intersphinx_mapping = {
     "mqt-core": ("https://mqt.readthedocs.io/projects/core/stable", None),
 }
 
-# MQT Core indexes QDMIDevice under its implementation module.
-nitpick_ignore = [("py:obj", "mqt.core.plugins.pennylane.QDMIDevice")]
-
 html_theme = "furo"
 html_static_path = ["_static"] if Path(__file__).with_name("_static").is_dir() else []
 html_extra_path = ["../build/docs-api/doxygen"]
