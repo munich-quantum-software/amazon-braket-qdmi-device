@@ -12,6 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
+- 🧪 Check the Braket device against the shared QDMI conformance suite ([#280])
+  ([**@marcelwa**], [**@burgholzer**]).
 - 📦 Provide Windows ARM64 wheels for the native Amazon Braket QDMI device
   ([#336]) ([**@burgholzer**])
 
@@ -22,6 +24,11 @@ releases may include breaking changes.
 
 ### Fixed
 
+- 🐛 Ignore the size argument when probing session and job parameter support
+  with a null value ([#280]) ([**@marcelwa**], [**@burgholzer**]).
+- 🐛 Return `QDMI_ERROR_BADSTATE` when submitting a job without a program or
+  querying its unset program format ([#280]) ([**@marcelwa**],
+  [**@burgholzer**]).
 - 🐛 Build Linux wheels with OpenSSL 3 for both libcurl and the AWS SDK, so the
   device loads in applications that already use OpenSSL 3 ([#344])
   ([**@burgholzer**])
@@ -325,6 +332,7 @@ _This is the initial release of the `amazon-braket-qdmi-device` project._
 [#310]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/310
 [#302]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/302
 [#288]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/288
+[#280]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/280
 [#270]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/270
 [#268]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/268
 [#267]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/267

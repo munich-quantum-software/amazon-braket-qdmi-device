@@ -38,6 +38,7 @@ else()
   # Keep the provider and AWS test clients in one SDK initialization domain.
   target_link_libraries(${QDMI_TEST_TARGET_NAME} PRIVATE ${QDMI_TARGET_NAME}-internals
                                                          ${QDMI_TARGET_NAME}-parser-objects)
+  qdmi_add_device_conformance_tests(${QDMI_TEST_TARGET_NAME} ${QDMI_PREFIX})
   target_compile_definitions(
     ${QDMI_TEST_TARGET_NAME}
     PRIVATE ${QDMI_PREFIX}_QDMI_device_EXPORTS
@@ -53,9 +54,7 @@ target_compile_features(${QDMI_TEST_TARGET_NAME} PRIVATE cxx_std_20)
 
 add_dependencies(${QDMI_TEST_TARGET_NAME} qdmi_test_amazon_braket_device_defs)
 
-set(QDMI_LIVE_TEST_FILTER
-    "AmazonBraketQDMISpecificationTest.*:AmazonBraketQDMIJobSpecificationTest.*:AmazonBraketQDMIPerJobS3Test.*:DeviceParsingTestFixture.*:AmazonBraketQDMIWaitTimeoutTest.JobWaitTimeout"
-)
+set(QDMI_LIVE_TEST_FILTER "Sv1JobTest.*:DeviceParsingTestFixture.*")
 set(QDMI_OFFLINE_TEST_FILTER "-${QDMI_LIVE_TEST_FILTER}")
 
 if(BUILD_AMAZON_BRAKET_LIVE_TESTS)

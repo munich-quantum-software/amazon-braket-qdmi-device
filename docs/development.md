@@ -10,6 +10,10 @@ cmake --build --preset release
 ctest --preset release
 ```
 
+The shared QDMI device conformance suite runs against an injected offline Braket
+client with synthetic device capabilities. Run it with
+`ctest --preset release -R DeviceConformance`.
+
 The hermetic tests use injected AWS clients and need no credentials or network
 access. CMake does not register tests that access AWS unless
 `BUILD_AMAZON_BRAKET_LIVE_TESTS=ON` is set explicitly.
@@ -54,8 +58,8 @@ deliberately. Native provider-access tests use the `live` label and are
 registered only in the live CMake configuration.
 
 To test a pre-provisioned destination instead, set
-`AMZN_BRAKET_TASK_RESULTS_S3_URI`. The dedicated per-job S3 fixture exercises
-the job-parameter override.
+`AMZN_BRAKET_TASK_RESULTS_S3_URI`. The per-job S3 test sets the job-parameter
+override to a subdirectory of that destination.
 
 ## Python tests
 
