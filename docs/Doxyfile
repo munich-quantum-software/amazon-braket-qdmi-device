@@ -15,19 +15,19 @@
 #
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-include(FetchContent)
-include(CMakeDependentOption)
-
-# cmake-format: off
-set(QDMI_MINIMUM_VERSION 1.4.0 CACHE STRING "Minimum QDMI version")
-# Use QDMI develop for the exported CMake target version.
-set(QDMI_REV "d336c4ca6e972201f49b834da7d57dcb550f59f7"
-    CACHE STRING "QDMI identifier (tag, branch or commit hash)")
-set(QDMI_REPO_OWNER "Munich-Quantum-Software-Stack"
-    CACHE STRING "QDMI repository owner (change when using a fork)")
-cmake_dependent_option(INSTALL_QDMI "Install QDMI library" ON "INSTALL" OFF)
-# cmake-format: on
-FetchContent_Declare(
-  qdmi
-  GIT_REPOSITORY https://github.com/${QDMI_REPO_OWNER}/qdmi.git
-  GIT_TAG ${QDMI_REV})
+HTML_OUTPUT = cpp
+GENERATE_HTML = YES
+GENERATE_TREEVIEW = YES
+GENERATE_LATEX = NO
+EXTRACT_ALL = YES
+RECURSIVE = YES
+FILE_PATTERNS = *.h *.hpp
+FULL_PATH_NAMES = NO
+MACRO_EXPANSION = YES
+EXPAND_ONLY_PREDEF = YES
+EXTERNAL_GROUPS = NO
+EXTERNAL_PAGES = NO
+QUIET = YES
+WARN_AS_ERROR = YES
+WARN_IF_UNDOCUMENTED = NO
+WARN_NO_PARAMDOC = YES
