@@ -19,13 +19,15 @@
 
 from __future__ import annotations
 
+import importlib.metadata
 import shutil
 import subprocess
-from importlib.metadata import distribution
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 from urllib.request import urlopen
+
+from amazon.braket.qdmi import AMAZON_BRAKET_QDMI_INCLUDE_DIR as INCLUDE_DIR
 
 if TYPE_CHECKING:
     from sphinx.application import Sphinx
@@ -34,9 +36,7 @@ project = "Amazon Braket QDMI Device"
 author = "Munich Quantum Software Company GmbH"
 project_copyright = "2025 - 2026 Munich Quantum Software Company GmbH"
 repository = "https://github.com/munich-quantum-software/amazon-braket-qdmi-device/"
-package = distribution("amazon-braket-qdmi")
-version = package.version
-device_include = Path(package.locate_file("amazon/braket/qdmi/data/include"))
+version = importlib.metadata.version("amazon-braket-qdmi")
 device_export = "AMAZON_BRAKET_QDMI_EXPORT"
 release = version.split("+", maxsplit=1)[0]
 language = "en"
@@ -126,8 +126,8 @@ def build_c_cpp_api(app: Sphinx) -> None:
         doxyfile = (source / "Doxyfile").read_text(encoding="utf-8")
         doxyfile += (
             f'\nPROJECT_NAME = "{project}"\n'
-            f'INPUT = "{device_include.as_posix()}"\n'
-            f'STRIP_FROM_PATH = "{device_include.as_posix()}"\n'
+            f'INPUT = "{INCLUDE_DIR.as_posix()}"\n'
+            f'STRIP_FROM_PATH = "{INCLUDE_DIR.as_posix()}"\n'
             f'OUTPUT_DIRECTORY = "{build.as_posix()}"\n'
             f"PREDEFINED = {device_export}=\n"
             f'TAGFILES = "{tagfile.as_posix()}={qdmi_docs}"\n'
