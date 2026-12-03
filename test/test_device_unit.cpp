@@ -737,6 +737,8 @@ constexpr const char* BELL_STATE_PROGRAM = "OPENQASM 3.0;\n"
                                            "c[0] = measure q[0];\n"
                                            "c[1] = measure q[1];\n";
 
+constexpr auto IDLE_QUBIT = std::to_array("OPENQASM 2.0;\nqreg q[1];\n");
+
 auto setProgram(AMAZON_BRAKET_QDMI_Device_Job job, const char* program,
                 const size_t size) -> int {
   const QDMI_Program_Format format = QDMI_PROGRAM_FORMAT_QASM3;
@@ -1115,8 +1117,8 @@ TEST_F(AmazonBraketQDMIOfflineTest, DeviceConformance) {
   AMAZON_BRAKET_QDMI_Device_Session_TestAccess::setClient(
       session, std::make_unique<StubGetDeviceClient>(std::move(result)));
 
-  constexpr auto program = std::to_array("OPENQASM 2.0;\nqreg q[1];\n");
-  qdmi::conformance::check_device(session, QDMI_PROGRAM_FORMAT_QASM2, program);
+  qdmi::conformance::check_device(session, QDMI_PROGRAM_FORMAT_QASM2,
+                                  IDLE_QUBIT);
 }
 
 TEST_F(AmazonBraketQDMIOfflineTest, SessionInitUsesEnvironmentFallbacks) {
@@ -3968,7 +3970,7 @@ TEST_F(AmazonBraketQDMILocalJobTest, JobGetResultsNotDone) {
 class AmazonBraketQDMINativeJobTest : public AmazonBraketQDMILocalJobTest {
 protected:
   void SetUp() override {
-    AmazonBraketQDMILocalJobTest::SetUp();
+    ASSERT_NO_FATAL_FAILURE(AmazonBraketQDMILocalJobTest::SetUp());
     ParsedDeviceProperties properties;
     ASSERT_EQ(GateModelCapabilityParser{}.parseProperties(
                   Aws::Braket::Model::DeviceType::QPU,
@@ -4246,8 +4248,8 @@ TEST_F(AmazonBraketQDMINativeJobTest, WrapsRefreshedNativeCapabilities) {
     const auto architecture =
         installParsedArchitecture(session, std::move(properties));
     architecture->deviceType = Aws::Braket::Model::DeviceType::QPU;
-    ASSERT_TRUE(architecture->supportPhysicalQubits);
-    ASSERT_TRUE(architecture->supportVerbatim);
+    EXPECT_TRUE(architecture->supportPhysicalQubits);
+    EXPECT_TRUE(architecture->supportVerbatim);
     EXPECT_EQ(architecture->sites.size(), fixture.siteCount);
     for (size_t id = fixture.firstSite; id <= fixture.lastSite; ++id) {
       const auto site = architecture->sitesMap.find(std::to_string(id));
@@ -4268,7 +4270,7 @@ TEST_F(AmazonBraketQDMINativeJobTest, WrapsRefreshedNativeCapabilities) {
         found |= architecture->connectivity[i] == first &&
                  architecture->connectivity[i + 1] == second;
       }
-      ASSERT_TRUE(found);
+      EXPECT_TRUE(found);
     }
     auto client = std::make_unique<StubBraketClient>(
         Aws::Braket::Model::GetQuantumTaskResult{}.WithStatus(

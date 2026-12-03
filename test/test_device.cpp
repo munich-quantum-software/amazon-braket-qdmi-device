@@ -379,6 +379,9 @@ protected:
 
 TEST_F(DeviceParsingTestFixture, SV1SimulatorParsing) {
   initializeDevice("arn:aws:braket:::device/quantum-simulator/amazon/sv1");
+  if (HasFatalFailure() || IsSkipped()) {
+    return;
+  }
 
   const std::string deviceName = getDeviceName();
   EXPECT_EQ(deviceName, "SV1") << "SV1 device name should be 'SV1'";
@@ -423,6 +426,9 @@ TEST_F(DeviceParsingTestFixture, IQMDeviceParsing) {
     iqmDeviceArn = "arn:aws:braket:eu-north-1::device/qpu/iqm/Garnet";
   }
   initializeDevice(iqmDeviceArn);
+  if (HasFatalFailure() || IsSkipped()) {
+    return;
+  }
 
   const std::string deviceName = getDeviceName();
   EXPECT_FALSE(deviceName.empty()) << "IQM device should have a name";
@@ -486,6 +492,9 @@ TEST_F(DeviceParsingTestFixture, IQMDeviceSiteCoherenceTimes) {
     iqmDeviceArn = "arn:aws:braket:eu-north-1::device/qpu/iqm/Garnet";
   }
   initializeDevice(iqmDeviceArn);
+  if (HasFatalFailure() || IsSkipped()) {
+    return;
+  }
 
   const auto sites = querySites(session);
   ASSERT_GT(sites.size(), 0U) << "IQM device must have sites";

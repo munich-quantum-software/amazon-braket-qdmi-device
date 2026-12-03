@@ -10,8 +10,8 @@ cmake --build --preset release
 ctest --preset release
 ```
 
-Source builds run QDMI's shared conformance suite against an injected Braket
-client with synthetic IQM capability data. To run this case on its own, use
+The shared QDMI device conformance suite runs against an injected offline Braket
+client with synthetic device capabilities. Run it with
 `ctest --preset release -R DeviceConformance`.
 
 The hermetic tests use injected AWS clients and need no credentials or network
