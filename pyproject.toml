@@ -109,8 +109,10 @@ test = [
 docs = [
   "cmake>=3.28",
   "furo>=2025.12.19",
-  "myst-parser>=5",
-  "sphinx>=9",
+  "mqt-core[pennylane,qiskit]>=4.2.1",
+  "myst-nb>=1.4",
+  "sphinx>=9.0.4",
+  "sphinx-autoapi>=3.6.1",
   "sphinx-copybutton>=0.5.2",
   "sphinx-design>=0.7",
 ]
@@ -140,8 +142,6 @@ BUILD_AMAZON_BRAKET_TESTS = "OFF"
 make-fallback = true
 
 [tool.scikit-build.sdist]
-
-include = [ "python/amazon/braket/qdmi/_version.py" ]
 exclude = [
   "**/docs",
   "**/test",
@@ -157,12 +157,6 @@ install-dir = "amazon/braket/qdmi/data"
 
 [tool.scikit-build.install]
 components = [ "amazon-braket-qdmi-device_Runtime", "amazon-braket-qdmi-device_Development" ]
-
-[[tool.scikit-build.generate]]
-path = "amazon/braket/qdmi/_version.py"
-template = '''
-version = "${version}"
-'''
 
 
 [tool.uv]

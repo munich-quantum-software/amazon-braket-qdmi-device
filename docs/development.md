@@ -97,21 +97,15 @@ tests. An enabled test reports authentication failures instead of skipping them.
 
 ## Documentation
 
-Build the Sphinx and MyST documentation and standalone Doxygen native API with
-the dedicated nox session. Doxygen 1.15 or newer must be available on `PATH`:
+Install `uv` and put Doxygen 1.15+ on `PATH`. Edit guides in `docs/` and API
+docs in public headers and docstrings.
 
-```console
-uvx nox -s docs
-```
+- Build HTML in `docs/_build/html/` with `uvx nox --non-interactive -s docs`.
+- Preview locally with `uvx nox -s docs`.
+- Check links with `uvx nox -s docs -- -b linkcheck`.
 
-Use the same session for link validation:
-
-```console
-uvx nox -s docs -- -b linkcheck
-```
-
-Documentation examples are static and never submit quantum tasks during a build.
-Generated HTML, including the native API, is written to `docs/_build/html`.
+MyST cells run during the build. Tag cells that need credentials or Slurm with
+`:tags: [skip-execution]`.
 
 ## Repository structure
 
