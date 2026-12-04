@@ -98,11 +98,11 @@ through its builtin driver. The C++ client requires an
 with the `Development` component. The installed CMake target identifies its
 device manifest through `QDMI_MANIFEST_NAME`. The manifest contains the stable
 device IDs, symbol prefix, and relative library paths. An application can copy
-the device library and manifest beside its executable. This integration requires
-CMake 3.28 or later and MQT Core 4.2:
+the device library and manifest beside its executable with CMake 3.28 or later.
+Use MQT Core 4.3 or later to read the parameter domains of native gates.
 
 ```cmake
-find_package(mqt-core 4.2.1 CONFIG REQUIRED COMPONENTS Development)
+find_package(mqt-core 4.3 CONFIG REQUIRED COMPONENTS Development)
 find_package(amazon-braket-qdmi-device CONFIG REQUIRED)
 
 add_executable(my_app main.cpp)

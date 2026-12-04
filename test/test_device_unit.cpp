@@ -104,6 +104,7 @@
 #include <memory>
 #include <mutex>
 #include <new>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <stdlib.h> // NOLINT(modernize-deprecated-headers): POSIX setenv/unsetenv
@@ -3259,7 +3260,7 @@ TEST(DeviceParserOfflineTest, RejectsAliasedDecimalSiteIndices) {
       QDMI_ERROR_FATAL);
 }
 
-TEST_F(AmazonBraketQDMILocalJobTest, NativeRotationParameterConstraints) {
+TEST_F(AmazonBraketQDMILocalJobTest, RigettiRxParameterDomain) {
   const GateModelCapabilityParser parser;
   ParsedDeviceProperties properties;
   ASSERT_EQ(parser.parseProperties(
@@ -3271,29 +3272,20 @@ TEST_F(AmazonBraketQDMILocalJobTest, NativeRotationParameterConstraints) {
       installParsedArchitecture(session, std::move(properties));
   architecture->provider = "Rigetti";
   for (auto* operation : architecture->operationsPtr) {
-    size_t size = 0;
-    const auto status =
+    std::array<double, 8> domain{};
+    const auto domainStatus =
         AMAZON_BRAKET_QDMI_device_session_query_operation_property(
             session, operation, 0, nullptr, 0, nullptr,
-            AMAZON_BRAKET_QDMI_OPERATION_PROPERTY_MQT_PARAMETERS, 0, nullptr,
-            &size);
+            QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN, sizeof(domain),
+            domain.data(), nullptr);
     if (operation->name_ != "rx") {
-      EXPECT_EQ(status, QDMI_ERROR_NOTSUPPORTED);
+      EXPECT_EQ(domainStatus, QDMI_ERROR_NOTSUPPORTED);
       continue;
     }
-    ASSERT_EQ(status, QDMI_SUCCESS);
-    std::vector<char> data(size);
-    ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_query_operation_property(
-                  session, operation, 0, nullptr, 0, nullptr,
-                  AMAZON_BRAKET_QDMI_OPERATION_PROPERTY_MQT_PARAMETERS,
-                  data.size(), data.data(), nullptr),
-              QDMI_SUCCESS);
-    ASSERT_EQ(data.back(), '\0');
-    const Aws::Utils::Json::JsonValue constraints(data.data());
-    ASSERT_TRUE(constraints.WasParseSuccessful());
-    EXPECT_EQ(constraints.View().GetString("schema"),
-              "mqt.operation-parameters.v1");
-    EXPECT_EQ(constraints.View().GetArray("alternatives").GetLength(), 4U);
+    ASSERT_EQ(domainStatus, QDMI_SUCCESS);
+    constexpr auto pi = std::numbers::pi;
+    EXPECT_EQ(domain,
+              (std::array{-pi, -pi, -pi / 2, -pi / 2, pi / 2, pi / 2, pi, pi}));
   }
 }
 
@@ -4138,30 +4130,13 @@ TEST_F(AmazonBraketQDMINativeJobTest, WrapsUppercaseIonQNativeCapabilities) {
   architecture->supportPhysicalQubits = true;
   architecture->supportVerbatim = true;
   auto* const zz = architecture->operationsMap.at("zz");
-  size_t length = 0;
+  std::array<double, 2> domain{};
   ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_query_operation_property(
                 session, zz, 0, nullptr, 0, nullptr,
-                AMAZON_BRAKET_QDMI_OPERATION_PROPERTY_MQT_PARAMETERS, 0,
-                nullptr, &length),
+                QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN, sizeof(domain),
+                domain.data(), nullptr),
             QDMI_SUCCESS);
-  std::string metadata(length, '\0');
-  ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_query_operation_property(
-                session, zz, 0, nullptr, 0, nullptr,
-                AMAZON_BRAKET_QDMI_OPERATION_PROPERTY_MQT_PARAMETERS, length,
-                metadata.data(), nullptr),
-            QDMI_SUCCESS);
-  const Aws::Utils::Json::JsonValue constraints(metadata);
-  ASSERT_TRUE(constraints.WasParseSuccessful());
-  const auto bounds = constraints.View()
-                          .GetArray("alternatives")
-                          .GetItem(0)
-                          .GetArray("bounds")
-                          .GetItem(0)
-                          .AsArray();
-  ASSERT_EQ(bounds.GetLength(), 2U);
-  EXPECT_DOUBLE_EQ(bounds.GetItem(0).AsDouble(), 0.0);
-  EXPECT_DOUBLE_EQ(bounds.GetItem(1).AsDouble(), 1.5707963267948966);
-
+  EXPECT_EQ(domain, (std::array{0.0, std::numbers::pi / 2}));
   auto client = std::make_unique<StubBraketClient>(
       Aws::Braket::Model::GetQuantumTaskResult{});
   const auto* observed = client.get();
