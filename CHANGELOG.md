@@ -12,6 +12,10 @@ releases may include breaking changes.
 
 ### Added
 
+- ✨ Report the supported Rigetti RX and IonQ ZZ angles through
+  `QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN`. Clients reading operation `CUSTOM2`
+  must switch to the standard property. The Python adapters require MQT Core 4.3
+  ([#347]) ([**@burgholzer**])
 - 🧪 Check the Braket device against the shared QDMI conformance suite ([#280])
   ([**@marcelwa**], [**@burgholzer**]).
 - 📦 Provide Windows ARM64 wheels for the native Amazon Braket QDMI device
@@ -317,6 +321,7 @@ _This is the initial release of the `amazon-braket-qdmi-device` project._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#347]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/347
 [#344]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/344
 [#338]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/338
 [#336]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/336

@@ -233,7 +233,9 @@ def test_core_sv1_phase_transport_fixture(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr(
         "mqt.core.plugins.qiskit.backend.Context", lambda _device: SimpleNamespace(environment=environment)
     )
-    device = cast("QDMIDeviceHandle", SimpleNamespace(name=lambda: "SV1", version=lambda: "1.0"))
+    device = cast(
+        "QDMIDeviceHandle", SimpleNamespace(name=lambda: "SV1", version=lambda: "1.0", supports_seed=lambda: False)
+    )
     backend = AmazonBraketBackend(device=device)
     assert backend.coupling_map is None
     circuit = QuantumCircuit(4, 4)
