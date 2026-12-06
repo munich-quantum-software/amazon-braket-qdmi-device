@@ -206,9 +206,8 @@ struct DeviceArchitecture {
   std::unordered_map<std::string, AMAZON_BRAKET_QDMI_Operation_impl_d*>
       operationsMap;
 
-  // Connectivity (coupling map)
-  std::vector<AMAZON_BRAKET_QDMI_Site_impl_d*> connectivity;
-  bool fullyConnected = false;
+  /// An absent map represents full connectivity.
+  std::optional<std::vector<AMAZON_BRAKET_QDMI_Site_impl_d*>> couplingMap;
 };
 
 /**

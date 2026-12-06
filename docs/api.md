@@ -28,21 +28,21 @@ AMAZON_BRAKET_QDMI_device_session_query_device_property(
 
 ## Device properties
 
-| Property                              | Meaning                           |
-| ------------------------------------- | --------------------------------- |
-| `QDMI_DEVICE_PROPERTY_NAME`           | Amazon Braket device name         |
-| `QDMI_DEVICE_PROPERTY_VERSION`        | Device-library version            |
-| `QDMI_DEVICE_PROPERTY_STATUS`         | Current mapped device status      |
-| `QDMI_DEVICE_PROPERTY_LIBRARYVERSION` | QDMI version                      |
-| `QDMI_DEVICE_PROPERTY_QUBITSNUM`      | Number of exposed QDMI sites      |
-| `QDMI_DEVICE_PROPERTY_QUEUELENGTH`    | Current queued-task count         |
-| `QDMI_DEVICE_PROPERTY_SITES`          | Qubit handles                     |
-| `QDMI_DEVICE_PROPERTY_OPERATIONS`     | Native gate handles               |
-| `QDMI_DEVICE_PROPERTY_COUPLINGMAP`    | Flat source-target site pairs     |
+| Property                                | Meaning                                    |
+| --------------------------------------- | ------------------------------------------ |
+| `QDMI_DEVICE_PROPERTY_NAME`             | Amazon Braket device name                  |
+| `QDMI_DEVICE_PROPERTY_VERSION`          | Device-library version                     |
+| `QDMI_DEVICE_PROPERTY_STATUS`           | Current mapped device status               |
+| `QDMI_DEVICE_PROPERTY_LIBRARYVERSION`   | QDMI version                               |
+| `QDMI_DEVICE_PROPERTY_QUBITSNUM`        | Number of exposed QDMI sites               |
+| `QDMI_DEVICE_PROPERTY_QUEUELENGTH`      | Current queued-task count                  |
+| `QDMI_DEVICE_PROPERTY_SITES`            | Qubit handles                              |
+| `QDMI_DEVICE_PROPERTY_OPERATIONS`       | Native gate handles                        |
+| `QDMI_DEVICE_PROPERTY_COUPLINGMAP`      | Flat source-target site pairs              |
+| `QDMI_DEVICE_PROPERTY_ISFULLYCONNECTED` | Whether every ordered site pair is coupled |
 
-Fully connected devices return `mqt.compiler-target.v1:all-to-all-homogeneous`
-in device `CUSTOM2`. They return `QDMI_ERROR_NOTSUPPORTED` for the coupling map
-and operation site tuples; the compiler represents their operations globally.
+A fully connected device omits the coupling map. On a device with restricted
+connectivity, the coupling map lists its ordered pairs.
 
 ## Site properties
 
@@ -61,19 +61,22 @@ ZZ supports angles from 0 to π/2 radians, inclusive. For other operations, the
 query returns `QDMI_ERROR_NOTSUPPORTED` and clients treat their numeric
 parameters as unrestricted.
 
-| Property                                | Meaning                                                     |
-| --------------------------------------- | ----------------------------------------------------------- |
-| `QDMI_OPERATION_PROPERTY_NAME`          | Operation accepted by the device's OpenQASM action          |
-| `QDMI_OPERATION_PROPERTY_QUBITSNUM`     | Fixed gate arity, when known                                |
-| `QDMI_OPERATION_PROPERTY_PARAMETERSNUM` | Number of scalar OpenQASM arguments, when representable     |
-| `QDMI_OPERATION_PROPERTY_SITES`         | All sites, connectivity edges, or ordered three-site tuples |
-| `QDMI_OPERATION_PROPERTY_FIDELITY`      | Site-dependent gate fidelity, when reported                 |
+| Property                                         | Meaning                                                 |
+| ------------------------------------------------ | ------------------------------------------------------- |
+| `QDMI_OPERATION_PROPERTY_NAME`                   | Operation accepted by the device's OpenQASM action      |
+| `QDMI_OPERATION_PROPERTY_QUBITSNUM`              | Fixed gate arity, when known                            |
+| `QDMI_OPERATION_PROPERTY_PARAMETERSNUM`          | Number of scalar OpenQASM arguments, when representable |
+| `QDMI_OPERATION_PROPERTY_SITES`                  | Ordered placements for restricted or calibrated gates   |
+| `QDMI_OPERATION_PROPERTY_ISAPPLICABLEEVERYWHERE` | Whether a local gate supports every ordered site tuple  |
+| `QDMI_OPERATION_PROPERTY_FIDELITY`               | Site-dependent gate fidelity, when reported             |
 
-An individual property returns `QDMI_ERROR_NOTSUPPORTED` when Amazon Braket
-advertises an operation with a variable or otherwise unrepresentable signature.
-The zero-qubit `gphase` operation has no site tuples. Fixed three-qubit gates
-are applicable to all ordered tuples of distinct sites, independent of two-qubit
-connectivity.
+Single-qubit gates and fixed three-qubit gates support every ordered tuple of
+distinct sites of their arity. Two-qubit gates follow the device's connectivity.
+Gates available everywhere omit their site tuples unless the list is needed to
+query site-dependent fidelity. Global phase supports the empty placement.
+Simulators report universal applicability for their variable-width unitary and
+Kraus operations. Operations with unknown applicability return
+`QDMI_ERROR_NOTSUPPORTED`.
 
 ## Job properties
 

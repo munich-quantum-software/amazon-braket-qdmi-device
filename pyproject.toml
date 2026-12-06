@@ -175,8 +175,8 @@ cache-keys = [
 
 [tool.uv.sources]
 amazon-braket-qdmi = { workspace = true }
-# Use the implementation of standard operation parameter domains until MQT Core 4.3.0 is released.
-mqt-core = { git = "https://github.com/munich-quantum-toolkit/core.git", rev = "4878d2d4d5d6fae71e19b6b5abdea3ea3bd4fc00" }
+# Use standard connectivity and operation applicability until MQT Core 4.3.0 is released.
+mqt-core = { git = "https://github.com/munich-quantum-toolkit/core.git", rev = "61008519169035e1a677c8591af795f2cad08a53" }
 
 
 [tool.cibuildwheel]
