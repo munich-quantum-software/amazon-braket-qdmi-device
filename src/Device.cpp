@@ -123,6 +123,7 @@
 #include <memory>
 #include <mutex>
 #include <new>
+#include <numbers>
 #include <optional>
 #include <set>
 #include <span>
@@ -1594,17 +1595,18 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::queryOperationProperty(
   }
 
   if (architecture->provider == "Rigetti" && operation->name_ == "rx") {
-    constexpr auto constraints =
-        R"({"schema":"mqt.operation-parameters.v1","alternatives":[{"fixed":[-3.141592653589793]},{"fixed":[-1.5707963267948966]},{"fixed":[1.5707963267948966]},{"fixed":[3.141592653589793]}]})";
-    ADD_STRING_PROPERTY(AMAZON_BRAKET_QDMI_OPERATION_PROPERTY_MQT_PARAMETERS,
-                        constraints, prop, size, value, sizeRet)
+    constexpr auto pi = std::numbers::pi;
+    constexpr std::array domain{
+        -pi, -pi, -pi / 2, -pi / 2, pi / 2, pi / 2, pi, pi,
+    };
+    ADD_LIST_PROPERTY(QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN, double, domain,
+                      prop, size, value, sizeRet)
   }
 
   if (architecture->provider == "IonQ" && operation->name_ == "zz") {
-    constexpr auto constraints =
-        R"({"schema":"mqt.operation-parameters.v1","alternatives":[{"bounds":[[0,1.5707963267948966]]}]})";
-    ADD_STRING_PROPERTY(AMAZON_BRAKET_QDMI_OPERATION_PROPERTY_MQT_PARAMETERS,
-                        constraints, prop, size, value, sizeRet)
+    constexpr std::array domain{0.0, std::numbers::pi / 2};
+    ADD_LIST_PROPERTY(QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN, double, domain,
+                      prop, size, value, sizeRet)
   }
 
   ADD_STRING_PROPERTY(QDMI_OPERATION_PROPERTY_NAME, operation->name_.c_str(),

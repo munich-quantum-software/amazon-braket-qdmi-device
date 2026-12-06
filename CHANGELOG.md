@@ -19,6 +19,10 @@ releases may include breaking changes.
 
 ### Changed
 
+- ⬆️ Require MQT Core 4.3 or later for the Qiskit and PennyLane adapters
+  ([#347]) ([**@burgholzer**])
+- 💥 Replace operation `CUSTOM2` with `QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN`
+  for native Rigetti RX and IonQ ZZ angles ([#347]) ([**@burgholzer**])
 - ⬆️ Update [munich-quantum-toolkit/workflows] to `v3.0.0` ([#338])
   ([**@denialhaag**])
 
@@ -317,6 +321,7 @@ _This is the initial release of the `amazon-braket-qdmi-device` project._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#347]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/347
 [#344]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/344
 [#338]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/338
 [#336]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/336

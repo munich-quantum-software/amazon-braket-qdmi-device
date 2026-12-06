@@ -55,13 +55,11 @@ and operation site tuples; the compiler represents their operations globally.
 
 ## Operation properties
 
-`AMAZON_BRAKET_QDMI_OPERATION_PROPERTY_MQT_PARAMETERS` (`CUSTOM2`) returns a
-NUL-terminated JSON string using the temporary `mqt.operation-parameters.v1`
-contract. Rigetti RX advertises four `alternatives`, each with a one-element
-`fixed` array containing an allowed angle in radians (±π or ±π/2). IonQ ZZ
-advertises the interval [0, π/2]. Other operations return
-`QDMI_ERROR_NOTSUPPORTED`. MQT Core consumes this property for both compiler
-targets and Qiskit targets; it is not a standardized QDMI property.
+Query `QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN` for the angles a native gate
+supports. Rigetti RX supports four angles (−π, −π/2, π/2, and π radians). IonQ
+ZZ supports angles from 0 to π/2 radians, inclusive. For other operations, the
+query returns `QDMI_ERROR_NOTSUPPORTED` and clients treat their numeric
+parameters as unrestricted.
 
 | Property                                | Meaning                                                     |
 | --------------------------------------- | ----------------------------------------------------------- |
