@@ -12,10 +12,6 @@ releases may include breaking changes.
 
 ### Added
 
-- ✨ Report the supported Rigetti RX and IonQ ZZ angles through
-  `QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN`. Clients reading operation `CUSTOM2`
-  must switch to the standard property. The Python adapters require MQT Core 4.3
-  ([#347]) ([**@burgholzer**])
 - 🧪 Check the Braket device against the shared QDMI conformance suite ([#280])
   ([**@marcelwa**], [**@burgholzer**]).
 - 📦 Provide Windows ARM64 wheels for the native Amazon Braket QDMI device
@@ -23,6 +19,10 @@ releases may include breaking changes.
 
 ### Changed
 
+- ⬆️ Require MQT Core 4.3 or later for the Qiskit and PennyLane adapters
+  ([#347]) ([**@burgholzer**])
+- 💥 Replace operation `CUSTOM2` with `QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN`
+  for native Rigetti RX and IonQ ZZ angles ([#347]) ([**@burgholzer**])
 - ⬆️ Update [munich-quantum-toolkit/workflows] to `v3.0.0` ([#338])
   ([**@denialhaag**])
 

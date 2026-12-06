@@ -55,11 +55,11 @@ and operation site tuples; the compiler represents their operations globally.
 
 ## Operation properties
 
-`QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN` reports the angles each native gate
-supports. Rigetti RX supports −π, −π/2, π/2, and π radians. IonQ ZZ supports
-angles from 0 to π/2 radians, inclusive. For other operations, the query returns
-`QDMI_ERROR_NOTSUPPORTED` and clients treat their numeric parameters as
-unrestricted.
+Query `QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN` for the angles a native gate
+supports. Rigetti RX supports four angles (−π, −π/2, π/2, and π radians). IonQ
+ZZ supports angles from 0 to π/2 radians, inclusive. For other operations, the
+query returns `QDMI_ERROR_NOTSUPPORTED` and clients treat their numeric
+parameters as unrestricted.
 
 | Property                                | Meaning                                                     |
 | --------------------------------------- | ----------------------------------------------------------- |
