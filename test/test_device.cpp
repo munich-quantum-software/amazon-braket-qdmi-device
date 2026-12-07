@@ -403,12 +403,12 @@ TEST_F(DeviceParsingTestFixture, SV1SimulatorParsing) {
   EXPECT_EQ(AMAZON_BRAKET_QDMI_device_session_query_device_property(
                 session, QDMI_DEVICE_PROPERTY_COUPLINGMAP, 0, nullptr, nullptr),
             QDMI_ERROR_NOTSUPPORTED);
-  std::array<char, 64> marker{};
+  bool fullyConnected = false;
   ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_query_device_property(
-                session, QDMI_DEVICE_PROPERTY_CUSTOM2, marker.size(),
-                marker.data(), nullptr),
+                session, QDMI_DEVICE_PROPERTY_ISFULLYCONNECTED,
+                sizeof(fullyConnected), &fullyConnected, nullptr),
             QDMI_SUCCESS);
-  EXPECT_STREQ(marker.data(), "mqt.compiler-target.v1:all-to-all-homogeneous");
+  EXPECT_TRUE(fullyConnected);
 
   for (const auto& gate : {"h", "x", "y", "z", "cnot", "rx", "ry", "rz"}) {
     EXPECT_TRUE(hasGate(gate)) << "SV1 should support gate: " << gate;

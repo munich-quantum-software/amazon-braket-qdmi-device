@@ -12,6 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
+- ✨ Report full connectivity and operation applicability through standard QDMI
+  properties ([#353]) ([**@burgholzer**])
 - 🧪 Check the Braket device against the shared QDMI conformance suite ([#280])
   ([**@marcelwa**], [**@burgholzer**]).
 - 📦 Provide Windows ARM64 wheels for the native Amazon Braket QDMI device
@@ -321,6 +323,7 @@ _This is the initial release of the `amazon-braket-qdmi-device` project._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#353]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/353
 [#347]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/347
 [#344]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/344
 [#338]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/338

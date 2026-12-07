@@ -670,8 +670,7 @@ auto installParsedArchitecture(AMAZON_BRAKET_QDMI_Device_Session session,
   architecture->supportedOperationsPtr =
       std::move(properties.supportedOperationsPtr);
   architecture->operationsMap = std::move(properties.operationsMap);
-  architecture->connectivity = std::move(properties.connectivity);
-  architecture->fullyConnected = properties.fullyConnected;
+  architecture->couplingMap = std::move(properties.couplingMap);
   AMAZON_BRAKET_QDMI_Device_Session_TestAccess::setArchitecture(session,
                                                                 architecture);
   return architecture;
@@ -3031,7 +3030,7 @@ TEST(DeviceParserOfflineTest, HandlesSingleSiteAndCalibrationEdgeCases) {
           R"({"paradigm":{"qubitCount":1},"action":{"braket.ir.openqasm.program":{"supportedOperations":["x"]}}})",
           properties),
       QDMI_SUCCESS);
-  EXPECT_TRUE(properties.connectivity.empty());
+  EXPECT_FALSE(properties.couplingMap);
 
   const GateModelCapabilityParser parserWithCalibration{
       {GateModelCapabilityParser::enrichIqmCalibration}};
@@ -3231,11 +3230,13 @@ TEST(DeviceParserOfflineTest, ParsesRepresentativeCapabilityFixtures) {
     EXPECT_EQ(properties.requiresAllQubitsMeasurement, fixture.name == "SV1");
     EXPECT_EQ(siteNames(properties), fixture.sites);
     EXPECT_EQ(siteIndices(properties), fixture.indices);
-    EXPECT_EQ(properties.fullyConnected,
-              fixture.name == "AQT IBEX-Q1" || fixture.name == "IonQ Forte" ||
-                  fixture.type == DeviceType::SIMULATOR);
-    EXPECT_EQ(properties.connectivity.size(),
-              properties.fullyConnected ? 0 : fixture.directedEdges * 2);
+    const bool fullyConnected = fixture.name == "AQT IBEX-Q1" ||
+                                fixture.name == "IonQ Forte" ||
+                                fixture.type == DeviceType::SIMULATOR;
+    EXPECT_EQ(!properties.couplingMap, fullyConnected);
+    if (properties.couplingMap) {
+      EXPECT_EQ(properties.couplingMap->size(), fixture.directedEdges * 2);
+    }
     EXPECT_EQ(operationNames(properties.operationsPtr),
               fixture.nativeOperations);
     EXPECT_EQ(operationNames(properties.supportedOperationsPtr),
@@ -3247,6 +3248,24 @@ TEST(DeviceParserOfflineTest, ParsesRepresentativeCapabilityFixtures) {
       }
     }
   }
+}
+
+TEST(DeviceParserOfflineTest, CountsDistinctOrderedCouplings) {
+  ParsedDeviceProperties properties;
+  ASSERT_EQ(GateModelCapabilityParser{}.parseProperties(
+                Aws::Braket::Model::DeviceType::QPU,
+                R"({
+    "paradigm":{"qubitCount":2,"nativeGateSet":["cnot"],
+      "connectivity":{"fullyConnected":false,
+        "connectivityGraph":{"0":["0","1","1"]}}},
+    "action":{"braket.ir.openqasm.program":{"supportedOperations":["cnot"]}}
+  })",
+                properties),
+            QDMI_SUCCESS);
+  ASSERT_TRUE(properties.couplingMap);
+  EXPECT_EQ(
+      *properties.couplingMap,
+      (std::vector{properties.sitesMap.at("0"), properties.sitesMap.at("1")}));
 }
 
 TEST(DeviceParserOfflineTest, RejectsAliasedDecimalSiteIndices) {
@@ -3370,24 +3389,19 @@ TEST(DeviceParserOfflineTest, PreservesMergedOperationSignatureRegistry) {
   EXPECT_EQ(properties.operationsMap.at("ms")->numParams_, 3U);
   EXPECT_EQ(properties.operationsMap.at("gphase")->numQubits_, 0U);
   EXPECT_EQ(properties.operationsMap.at("gphase")->numParams_, 1U);
-  EXPECT_TRUE(properties.operationsMap.at("gphase")->applicableSites_.empty());
 
   for (const auto* name : {"cc_prx", "measure_ff"}) {
     const auto* operation = properties.operationsMap.at(name);
     EXPECT_EQ(operation->numQubits_, 1U);
     EXPECT_FALSE(operation->numParams_.has_value());
-    EXPECT_TRUE(operation->applicableSites_.empty());
   }
   for (const auto* name : {"unitary", "kraus", "bit_flip"}) {
     const auto* operation = properties.operationsMap.at(name);
     EXPECT_FALSE(operation->numQubits_.has_value());
     EXPECT_FALSE(operation->numParams_.has_value());
-    EXPECT_TRUE(operation->applicableSites_.empty());
   }
-  EXPECT_TRUE(properties.operationsMap.at("ccnot")->applicableSites_.empty());
   EXPECT_EQ(properties.operationsMap.at("measure")->numQubits_, 1U);
   EXPECT_EQ(properties.operationsMap.at("measure")->numParams_, 0U);
-  EXPECT_TRUE(properties.operationsMap.at("measure")->applicableSites_.empty());
 }
 
 TEST_F(AmazonBraketQDMILocalJobTest,
@@ -3397,20 +3411,42 @@ TEST_F(AmazonBraketQDMILocalJobTest,
   ASSERT_EQ(
       parser.parseProperties(
           Aws::Braket::Model::DeviceType::SIMULATOR,
-          R"({"paradigm":{"qubitCount":3},"action":{"braket.ir.openqasm.program":{"supportedOperations":["gphase","unitary","future_gate"]}}})",
+          R"({"paradigm":{"qubitCount":3},"action":{"braket.ir.openqasm.program":{"supportedOperations":["gphase","unitary","kraus","future_gate","cnot"]}}})",
           properties),
       QDMI_SUCCESS);
   const auto architecture =
       installParsedArchitecture(session, std::move(properties));
 
-  std::array<char, 64> marker{};
+  architecture->deviceType = Aws::Braket::Model::DeviceType::SIMULATOR;
+  bool fullyConnected = false;
   EXPECT_EQ(AMAZON_BRAKET_QDMI_device_session_query_device_property(
-                session, QDMI_DEVICE_PROPERTY_CUSTOM2, marker.size(),
-                marker.data(), nullptr),
+                session, QDMI_DEVICE_PROPERTY_ISFULLYCONNECTED,
+                sizeof(fullyConnected), &fullyConnected, nullptr),
             QDMI_SUCCESS);
-  EXPECT_STREQ(marker.data(), "mqt.compiler-target.v1:all-to-all-homogeneous");
+  EXPECT_TRUE(fullyConnected);
+  EXPECT_EQ(AMAZON_BRAKET_QDMI_device_session_query_device_property(
+                session, QDMI_DEVICE_PROPERTY_CUSTOM2, 0, nullptr, nullptr),
+            QDMI_ERROR_NOTSUPPORTED);
   EXPECT_EQ(AMAZON_BRAKET_QDMI_device_session_query_device_property(
                 session, QDMI_DEVICE_PROPERTY_COUPLINGMAP, 0, nullptr, nullptr),
+            QDMI_ERROR_NOTSUPPORTED);
+
+  for (const auto* name : {"cnot", "gphase", "unitary", "kraus"}) {
+    SCOPED_TRACE(name);
+    auto* const operation = architecture->operationsMap.at(name);
+    bool everywhere = false;
+    EXPECT_EQ(AMAZON_BRAKET_QDMI_device_session_query_operation_property(
+                  session, operation, 0, nullptr, 0, nullptr,
+                  QDMI_OPERATION_PROPERTY_ISAPPLICABLEEVERYWHERE,
+                  sizeof(everywhere), &everywhere, nullptr),
+              QDMI_SUCCESS);
+    EXPECT_TRUE(everywhere);
+  }
+  EXPECT_EQ(AMAZON_BRAKET_QDMI_device_session_query_operation_property(
+                session, architecture->operationsMap.at("future_gate"), 0,
+                nullptr, 0, nullptr,
+                QDMI_OPERATION_PROPERTY_ISAPPLICABLEEVERYWHERE, 0, nullptr,
+                nullptr),
             QDMI_ERROR_NOTSUPPORTED);
 
   auto* const gphase = architecture->operationsMap.at("gphase");
@@ -3445,6 +3481,46 @@ TEST_F(AmazonBraketQDMILocalJobTest,
   }
 }
 
+TEST_F(AmazonBraketQDMILocalJobTest, ListsFullyConnectedCalibratedGateSites) {
+  ParsedDeviceProperties properties;
+  ASSERT_EQ(GateModelCapabilityParser{}.parseProperties(
+                Aws::Braket::Model::DeviceType::QPU,
+                R"({
+      "paradigm":{"qubitCount":3,"nativeGateSet":["cnot"],
+        "connectivity":{"fullyConnected":true}},
+      "action":{"braket.ir.openqasm.program":{"supportedOperations":["cnot"]}},
+      "standardized":{"twoQubitProperties":{"0-2":{"twoQubitGateFidelity":[
+        {"gateName":"cnot","fidelity":0.97,"direction":{"control":0,"target":2}}
+      ]}}}
+    })",
+                properties),
+            QDMI_SUCCESS);
+  const auto architecture =
+      installParsedArchitecture(session, std::move(properties));
+  auto* const operation = architecture->operationsMap.at("cnot");
+  size_t siteBytes = 0;
+  ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_query_operation_property(
+                session, operation, 0, nullptr, 0, nullptr,
+                QDMI_OPERATION_PROPERTY_SITES, 0, nullptr, &siteBytes),
+            QDMI_SUCCESS);
+  const auto& sites = architecture->sitesPtr;
+  const std::array expected{
+      sites[0], sites[1], sites[0], sites[2], sites[1], sites[0],
+      sites[1], sites[2], sites[2], sites[0], sites[2], sites[1],
+  };
+  alignas(AMAZON_BRAKET_QDMI_Site) std::array<std::byte, sizeof(expected) + 1>
+      buffer{};
+  const auto placements = std::span{buffer}.subspan<1>();
+  EXPECT_EQ(siteBytes, placements.size());
+  ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_query_operation_property(
+                session, operation, 0, nullptr, 0, nullptr,
+                QDMI_OPERATION_PROPERTY_SITES, placements.size(),
+                placements.data(), nullptr),
+            QDMI_SUCCESS);
+  EXPECT_TRUE(
+      std::ranges::equal(placements, std::as_bytes(std::span{expected})));
+}
+
 TEST_F(AmazonBraketQDMILocalJobTest,
        SupportedOperationHandlesRetainCalibrationQueries) {
   const GateModelCapabilityParser parser{
@@ -3458,7 +3534,28 @@ TEST_F(AmazonBraketQDMILocalJobTest,
   const auto architecture =
       installParsedArchitecture(session, std::move(properties));
 
+  bool fullyConnected = true;
+  EXPECT_EQ(AMAZON_BRAKET_QDMI_device_session_query_device_property(
+                session, QDMI_DEVICE_PROPERTY_ISFULLYCONNECTED,
+                sizeof(fullyConnected), &fullyConnected, nullptr),
+            QDMI_SUCCESS);
+  EXPECT_FALSE(fullyConnected);
+
   auto* const cz = architecture->operationsMap.at("cz");
+  bool everywhere = true;
+  EXPECT_EQ(AMAZON_BRAKET_QDMI_device_session_query_operation_property(
+                session, cz, 0, nullptr, 0, nullptr,
+                QDMI_OPERATION_PROPERTY_ISAPPLICABLEEVERYWHERE,
+                sizeof(everywhere), &everywhere, nullptr),
+            QDMI_SUCCESS);
+  EXPECT_FALSE(everywhere);
+  size_t siteBytes = 0;
+  EXPECT_EQ(AMAZON_BRAKET_QDMI_device_session_query_operation_property(
+                session, cz, 0, nullptr, 0, nullptr,
+                QDMI_OPERATION_PROPERTY_SITES, 0, nullptr, &siteBytes),
+            QDMI_SUCCESS);
+  EXPECT_EQ(siteBytes, 6 * sizeof(AMAZON_BRAKET_QDMI_Site));
+
   const std::array<AMAZON_BRAKET_QDMI_Site, 2> forwardSites{
       architecture->sitesMap.at("1"),
       architecture->sitesMap.at("2"),
@@ -4235,15 +4332,15 @@ TEST_F(AmazonBraketQDMINativeJobTest, WrapsRefreshedNativeCapabilities) {
         EXPECT_EQ(site->second->id_, id);
       }
     }
-    if (!architecture->fullyConnected) {
+    if (const auto& couplingMap = architecture->couplingMap) {
       const auto* first =
           architecture->sitesMap.at(std::string{fixture.firstCouplerSite});
       const auto* second =
           architecture->sitesMap.at(std::string{fixture.secondCouplerSite});
       bool found = false;
-      for (size_t i = 0; i < architecture->connectivity.size(); i += 2) {
-        found |= architecture->connectivity[i] == first &&
-                 architecture->connectivity[i + 1] == second;
+      for (size_t i = 0; i < couplingMap->size(); i += 2) {
+        found |=
+            couplingMap->at(i) == first && couplingMap->at(i + 1) == second;
       }
       EXPECT_TRUE(found);
     }

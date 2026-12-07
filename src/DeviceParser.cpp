@@ -54,6 +54,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -428,7 +429,6 @@ auto GateModelCapabilityParser::parseSitesAndConnectivity(
     for (size_t index = 0; index < properties.qubitCount; ++index) {
       addSite(std::to_string(index), index);
     }
-    properties.fullyConnected = true;
     return QDMI_SUCCESS;
   }
 
@@ -496,19 +496,23 @@ auto GateModelCapabilityParser::parseSitesAndConnectivity(
     addSite(name, *index);
   }
 
+  std::vector<AMAZON_BRAKET_QDMI_Site> couplingMap;
   for (const auto& [source, targets] : edges) {
-    const auto sourceSite = properties.sitesMap.find(source);
-    if (sourceSite == properties.sitesMap.end()) {
-      return QDMI_ERROR_FATAL;
-    }
+    auto* const sourceSite = properties.sitesMap.at(source);
+    std::unordered_set<AMAZON_BRAKET_QDMI_Site> neighbors;
     for (const auto& target : targets) {
-      const auto targetSite = properties.sitesMap.find(target);
-      if (targetSite == properties.sitesMap.end()) {
-        return QDMI_ERROR_FATAL;
+      auto* const targetSite = properties.sitesMap.at(target);
+      if (targetSite != sourceSite && neighbors.insert(targetSite).second) {
+        couplingMap.insert(couplingMap.end(), {sourceSite, targetSite});
       }
-      properties.connectivity.insert(properties.connectivity.end(),
-                                     {sourceSite->second, targetSite->second});
     }
+  }
+  const auto sites = properties.sitesPtr.size();
+  const auto pairs = couplingMap.size() / 2;
+  const bool complete =
+      sites < 2 || (pairs % sites == 0 && pairs / sites == sites - 1);
+  if (!complete) {
+    properties.couplingMap = std::move(couplingMap);
   }
   return QDMI_SUCCESS;
 }
@@ -604,7 +608,6 @@ auto GateModelCapabilityParser::parseOperations(
   appendView(nativeNames, properties.operationsPtr);
   appendView(supportedNames, properties.supportedOperationsPtr);
 
-  populateOperationSites(properties);
   parseOperationFidelities(propertiesJson, properties);
   return QDMI_SUCCESS;
 }
@@ -716,39 +719,6 @@ auto GateModelCapabilityParser::parseProperties(
     enrich(propertiesJson, properties);
   }
   return QDMI_SUCCESS;
-}
-
-auto GateModelCapabilityParser::populateOperationSites(
-    ParsedDeviceProperties& properties) -> void {
-  if (properties.fullyConnected) {
-    return;
-  }
-  for (auto& operation : properties.operations) {
-    auto& sites = operation->applicableSites_;
-    if (operation->numQubits_ == 1) {
-      sites = properties.sitesPtr;
-      continue;
-    }
-    if (operation->numQubits_ == 2) {
-      sites = properties.connectivity;
-      continue;
-    }
-    if (operation->numQubits_ == 3) {
-      for (auto* first : properties.sitesPtr) {
-        for (auto* second : properties.sitesPtr) {
-          if (second == first) {
-            continue;
-          }
-          for (auto* third : properties.sitesPtr) {
-            if (third == first || third == second) {
-              continue;
-            }
-            sites.insert(sites.end(), {first, second, third});
-          }
-        }
-      }
-    }
-  }
 }
 
 auto GateModelCapabilityParser::parseOperationFidelities(
