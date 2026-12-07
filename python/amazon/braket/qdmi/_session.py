@@ -21,6 +21,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from .parameters import SESSION_PARAMETER_REGION, SESSION_PARAMETER_RESERVATION_ARN
+
 if TYPE_CHECKING:
     from mqt.core.typing import QDMISessionParameters
 
@@ -40,7 +42,7 @@ def session_parameters(
     if device_arn is not None:
         parameters["base_url"] = device_arn
     if region is not None:
-        parameters["custom2"] = region
+        parameters[SESSION_PARAMETER_REGION] = region
     if reservation_arn is not None:
-        parameters["custom3"] = reservation_arn
+        parameters[SESSION_PARAMETER_RESERVATION_ARN] = reservation_arn
     return parameters
