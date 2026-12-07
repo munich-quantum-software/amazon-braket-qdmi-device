@@ -79,10 +79,11 @@ These count HTTP attempts, not distinct failed QuantumTasks.
 
 ## Device session
 
-Python clients can pass keys from `amazon.braket.qdmi.constants` to the MQT Core
-driver. Use `SESSION_PARAMETER_REGION` and `SESSION_PARAMETER_RESERVATION_ARN`
-in the session keyword arguments. The module also provides keys for job
-parameters and enum values for property queries.
+Python clients can pass keys from `amazon.braket.qdmi.parameters` to the MQT
+Core driver. Use `SESSION_PARAMETER_REGION` and
+`SESSION_PARAMETER_RESERVATION_ARN` in the session keyword arguments. These keys
+can be imported without MQT Core. Use `amazon.braket.qdmi.constants` for enum
+aliases in property queries.
 
 Set the Amazon Braket device ARN before initializing a direct QDMI session:
 

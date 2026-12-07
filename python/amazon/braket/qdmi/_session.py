@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from .constants import SESSION_PARAMETER_REGION, SESSION_PARAMETER_RESERVATION_ARN
+from .parameters import SESSION_PARAMETER_REGION, SESSION_PARAMETER_RESERVATION_ARN
 
 if TYPE_CHECKING:
     from mqt.core.typing import QDMISessionParameters

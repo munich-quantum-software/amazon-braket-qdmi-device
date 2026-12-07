@@ -28,7 +28,7 @@ from mqt.core.plugins.pennylane.device import QDMIDevice
 
 from . import AMAZON_BRAKET_QDMI_DEVICE_ID
 from ._session import session_parameters
-from .constants import JOB_PARAMETER_OUTPUT_S3_URI
+from .parameters import JOB_PARAMETER_OUTPUT_S3_URI
 
 if TYPE_CHECKING:
     from collections.abc import Hashable, Sequence

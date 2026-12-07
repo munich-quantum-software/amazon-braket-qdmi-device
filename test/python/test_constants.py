@@ -23,7 +23,7 @@ from amazon.braket.qdmi import constants
 
 
 def test_custom_aliases() -> None:
-    """Each alias can be passed directly to the existing driver API."""
+    """Keep the original keyword keys and enum members behind the names."""
     assert constants.SESSION_PARAMETER_REGION == "custom2"
     assert constants.SESSION_PARAMETER_RESERVATION_ARN == "custom3"
     assert constants.JOB_PARAMETER_OUTPUT_S3_URI == "custom1"
