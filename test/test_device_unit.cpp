@@ -1367,6 +1367,7 @@ TEST_F(AmazonBraketQDMILocalJobTest, ReportsSupportedSessionParameters) {
             QDMI_SUCCESS);
   for (const auto parameter : {
            QDMI_DEVICE_SESSION_PARAMETER_BACKEND,
+           QDMI_DEVICE_SESSION_PARAMETER_BASEURL,
            AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_REGION,
            AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_RESERVATION_ARN,
        }) {
