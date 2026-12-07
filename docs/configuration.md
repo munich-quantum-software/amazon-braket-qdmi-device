@@ -92,12 +92,13 @@ AMAZON_BRAKET_QDMI_device_session_set_parameter(
 
 | Parameter                                                     | Type    | Required | Description                                                     |
 | ------------------------------------------------------------- | ------- | -------- | --------------------------------------------------------------- |
-| `QDMI_DEVICE_SESSION_PARAMETER_BACKEND`       | `char*` | Yes      | Amazon Braket device ARN                                        |
+| `QDMI_DEVICE_SESSION_PARAMETER_BACKEND`                       | `char*` | Yes      | Amazon Braket device ARN                                        |
 | `AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_REGION`          | `char*` | No       | AWS Region override; otherwise extracted from the ARN           |
 | `AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_RESERVATION_ARN` | `char*` | No       | Reservation ARN used for status reporting and inherited by jobs |
 
-Use `backend` in a manifest or in Python to override the ARN. During migration,
-MQT Core applies the legacy `base_url` value after `backend` when both are set.
+Use `backend` in a manifest or in Python to override the ARN. An explicit
+`backend` takes precedence over the legacy `base-url` field in a manifest. An
+explicit `base_url` can still override a manifest backend during migration.
 
 Installed catalogue definitions provide the device ARN and Region, so consumers
 opening a stable device ID through MQT Core do not set these parameters

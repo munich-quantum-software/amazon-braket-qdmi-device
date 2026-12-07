@@ -13,7 +13,7 @@ releases may include breaking changes.
 ### Added
 
 - ✨ Select an Amazon Braket device ARN through the standard QDMI backend
-  parameter
+  parameter ([#356]) ([**@marcelwa**])
 - ✨ Report full connectivity and operation applicability through standard QDMI
   properties ([#353]) ([**@burgholzer**])
 - 🧪 Check the Braket device against the shared QDMI conformance suite ([#280])
@@ -325,6 +325,7 @@ _This is the initial release of the `amazon-braket-qdmi-device` project._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#356]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/356
 [#353]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/353
 [#347]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/347
 [#344]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/344
