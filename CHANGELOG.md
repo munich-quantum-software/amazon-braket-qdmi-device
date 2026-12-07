@@ -12,6 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
+- ✨ Select an Amazon Braket device ARN through the standard QDMI backend
+  parameter
 - ✨ Report full connectivity and operation applicability through standard QDMI
   properties ([#353]) ([**@burgholzer**])
 - 🧪 Check the Braket device against the shared QDMI conformance suite ([#280])

@@ -38,7 +38,7 @@ def session_parameters(
     """
     parameters: QDMISessionParameters = {}
     if device_arn is not None:
-        parameters["base_url"] = device_arn
+        parameters["backend"] = device_arn
     if region is not None:
         parameters["custom2"] = region
     if reservation_arn is not None:

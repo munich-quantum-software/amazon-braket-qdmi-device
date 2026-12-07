@@ -1102,7 +1102,7 @@ TEST_F(AmazonBraketQDMIOfflineTest, DeviceConformance) {
   constexpr std::string_view deviceArn =
       "arn:aws:braket:us-east-1::device/qpu/iqm/Garnet";
   ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_set_parameter(
-                session, AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_DEVICEARN,
+                session, QDMI_DEVICE_SESSION_PARAMETER_BACKEND,
                 deviceArn.size() + 1, deviceArn.data()),
             QDMI_SUCCESS);
   ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_init(session), QDMI_SUCCESS);
@@ -1152,8 +1152,7 @@ protected:
     const char* deviceArn =
         "arn:aws:braket:::device/quantum-simulator/amazon/sv1";
     ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_set_parameter(
-                  session,
-                  AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_DEVICEARN,
+                  session, QDMI_DEVICE_SESSION_PARAMETER_BACKEND,
                   strlen(deviceArn) + 1, deviceArn),
               QDMI_SUCCESS);
 
@@ -1191,7 +1190,7 @@ TEST_F(AmazonBraketQDMIOfflineTest,
   const char* deviceArn =
       "arn:aws:braket:us-east-1::device/qpu/test/FakeDevice";
   ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_set_parameter(
-                session, AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_DEVICEARN,
+                session, QDMI_DEVICE_SESSION_PARAMETER_BACKEND,
                 strlen(deviceArn) + 1, deviceArn),
             QDMI_SUCCESS);
   EXPECT_EQ(AMAZON_BRAKET_QDMI_device_session_init(session), QDMI_SUCCESS);
@@ -1245,7 +1244,7 @@ TEST_F(AmazonBraketQDMIOfflineTest, SessionParameterChecksPointerAndSize) {
 TEST_F(AmazonBraketQDMIOfflineTest,
        SessionSetParameterRejectsMalformedStrings) {
   constexpr std::array<QDMI_Device_Session_Parameter, 3> parameters{
-      AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_DEVICEARN,
+      QDMI_DEVICE_SESSION_PARAMETER_BACKEND,
       AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_REGION,
       AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_RESERVATION_ARN,
   };
@@ -1349,7 +1348,7 @@ TEST_F(AmazonBraketQDMILocalJobTest, SessionConfigurationIsImmutableAfterInit) {
   constexpr std::string_view deviceArn =
       "arn:aws:braket:::device/quantum-simulator/amazon/sv1";
   EXPECT_EQ(AMAZON_BRAKET_QDMI_device_session_set_parameter(
-                session, AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_DEVICEARN,
+                session, QDMI_DEVICE_SESSION_PARAMETER_BACKEND,
                 deviceArn.size() + 1, deviceArn.data()),
             QDMI_ERROR_BADSTATE);
   constexpr std::string_view reservationArn =
@@ -1367,7 +1366,7 @@ TEST_F(AmazonBraketQDMILocalJobTest, ReportsSupportedSessionParameters) {
   ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_alloc(&uninitializedSession),
             QDMI_SUCCESS);
   for (const auto parameter : {
-           AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_DEVICEARN,
+           QDMI_DEVICE_SESSION_PARAMETER_BACKEND,
            AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_REGION,
            AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_RESERVATION_ARN,
        }) {

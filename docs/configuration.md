@@ -86,15 +86,18 @@ Set the Amazon Braket device ARN before initializing a direct QDMI session:
 
 const char* deviceArn = "arn:aws:braket:eu-north-1::device/qpu/iqm/Garnet";
 AMAZON_BRAKET_QDMI_device_session_set_parameter(
-    session, AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_DEVICEARN,
+    session, QDMI_DEVICE_SESSION_PARAMETER_BACKEND,
     strlen(deviceArn) + 1, deviceArn);
 ```
 
 | Parameter                                                     | Type    | Required | Description                                                     |
 | ------------------------------------------------------------- | ------- | -------- | --------------------------------------------------------------- |
-| `AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_DEVICEARN`       | `char*` | Yes      | Amazon Braket device ARN                                        |
+| `QDMI_DEVICE_SESSION_PARAMETER_BACKEND`       | `char*` | Yes      | Amazon Braket device ARN                                        |
 | `AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_REGION`          | `char*` | No       | AWS Region override; otherwise extracted from the ARN           |
 | `AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_RESERVATION_ARN` | `char*` | No       | Reservation ARN used for status reporting and inherited by jobs |
+
+The C API also accepts the legacy device ARN parameter. Use `backend` in a
+manifest or in Python to override the ARN.
 
 Installed catalogue definitions provide the device ARN and Region, so consumers
 opening a stable device ID through MQT Core do not set these parameters
