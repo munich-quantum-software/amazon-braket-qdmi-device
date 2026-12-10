@@ -39,7 +39,7 @@ endif()
 # cmake-format: off
 set(QDMI_MINIMUM_VERSION 1.4.1 CACHE STRING "Minimum QDMI version")
 # QDMI source revision.
-set(QDMI_REV "308b1df0990f197426eac99dd7532b26287de3d1"
+set(QDMI_REV "a610b8db6f4571fb4cd004ee5db568cf876d8d0b"
     CACHE STRING "QDMI identifier (tag, branch or commit hash)")
 set(QDMI_REPO_OWNER "Munich-Quantum-Software-Stack"
     CACHE STRING "QDMI repository owner (change when using a fork)")
