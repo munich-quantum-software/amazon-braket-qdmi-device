@@ -1071,7 +1071,7 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::fetchDeviceArchitecture(
  * 3. Transitioning the session to INITIALIZED state
  *
  * Configuration:
- * - AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_DEVICEARN
+ * - QDMI_DEVICE_SESSION_PARAMETER_BACKEND
  * - Credentials are resolved by the AWS SDK default credential provider chain.
  * - AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_REGION (defaults to the value
  *   from the ARN or us-east-1)
@@ -1106,7 +1106,7 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::init() -> QDMI_STATUS try {
   if (deviceArn_.empty()) {
     std::cerr << "ERROR: Device ARN not configured. Set via:\n";
     std::cerr << "  AMAZON_BRAKET_QDMI_device_session_set_parameter() with "
-                 "AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_DEVICEARN\n";
+                 "QDMI_DEVICE_SESSION_PARAMETER_BACKEND\n";
     return QDMI_ERROR_INVALIDARGUMENT;
   }
 
@@ -1185,7 +1185,8 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::setParameter(
   }
 
   const bool isSupportedParam =
-      param == AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_DEVICEARN ||
+      param == QDMI_DEVICE_SESSION_PARAMETER_BACKEND ||
+      param == QDMI_DEVICE_SESSION_PARAMETER_BASEURL ||
       param == AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_REGION ||
       param == AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_RESERVATION_ARN;
   if (value == nullptr) {
@@ -1197,7 +1198,8 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::setParameter(
 
   // Handle Amazon Braket parameters
   switch (param) {
-  case AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_DEVICEARN: // Device ARN
+  case QDMI_DEVICE_SESSION_PARAMETER_BACKEND:
+  case QDMI_DEVICE_SESSION_PARAMETER_BASEURL:
     SET_STRING(size, value, deviceArn_)
   case AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_REGION: // AWS Region
     SET_STRING(size, value, region_)
@@ -2847,7 +2849,7 @@ void AMAZON_BRAKET_QDMI_device_session_free(
  * must be set BEFORE calling AMAZON_BRAKET_QDMI_device_session_init().
  *
  * Required Parameters:
- * - AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_DEVICEARN: Device ARN (string)
+ * - QDMI_DEVICE_SESSION_PARAMETER_BACKEND: Device ARN (string)
  *   **REQUIRED**
  *   Format: `arn:aws:braket:{region}::device/{type}/{provider}/{device-name}`
  *   Example: "arn:aws:braket:::device/quantum-simulator/amazon/<sim-name>"

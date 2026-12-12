@@ -118,6 +118,7 @@ docs = [
 ]
 build = [ "scikit-build-core>=1.1" ]
 test-base = [
+  "mqt-core>=4.3.0.dev0",
   "pytest>=9.1.1",
   "pytest-console-scripts>=1.4.1",
   "pytest-cov>=7.1",
@@ -175,8 +176,8 @@ cache-keys = [
 
 [tool.uv.sources]
 amazon-braket-qdmi = { workspace = true }
-# Use standard connectivity and operation applicability until MQT Core 4.3.0 is released.
-mqt-core = { git = "https://github.com/munich-quantum-toolkit/core.git", rev = "61008519169035e1a677c8591af795f2cad08a53" }
+# Use the standard QDMI backend selector until MQT Core 4.3.0 is released.
+mqt-core = { git = "https://github.com/munich-quantum-toolkit/core.git", rev = "452c26507d3dd98bb067f6b7f06b47ea1526bbbc" }
 
 
 [tool.cibuildwheel]
@@ -207,7 +208,6 @@ test-command = "pytest test/python/test_init.py test/python/test_main.py test/py
 [[tool.cibuildwheel.overrides]]
 select = "cp3??t-*"
 test-command = 'python -c "import sys, amazon.braket.qdmi, mqt.core.qdmi; assert not sys._is_gil_enabled()"'
-test-requires = [ "mqt-core>=4.2.1" ]
 inherit.test-command = "append"
 
 

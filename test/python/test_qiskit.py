@@ -108,7 +108,7 @@ def test_opens_generic_device(
     assert backend_configuration == [
         (
             AMAZON_BRAKET_QDMI_DEVICE_ID,
-            {"base_url": "arn:device"},
+            {"backend": "arn:device"},
         )
     ]
 
@@ -118,7 +118,7 @@ def test_empty_catalogue_overrides(
 ) -> None:
     """Forward explicit empty connection overrides for a named Qiskit backend."""
     AmazonBraketBackend("amazon.braket.sv1", device_arn="", region="", reservation_arn="")
-    assert backend_configuration == [("amazon.braket.sv1", {"base_url": "", "custom2": "", "custom3": ""})]
+    assert backend_configuration == [("amazon.braket.sv1", {"backend": "", "custom2": "", "custom3": ""})]
 
 
 def test_generic_device_requires_arn(

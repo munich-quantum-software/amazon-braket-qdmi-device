@@ -90,7 +90,7 @@ def test_configures_explicit_qdmi_parameters(
         (
             AMAZON_BRAKET_QDMI_DEVICE_ID,
             {
-                "base_url": "arn:aws:braket:::device/quantum-simulator/amazon/sv1",
+                "backend": "arn:aws:braket:::device/quantum-simulator/amazon/sv1",
                 "custom2": "eu-west-2",
                 "custom3": "arn:aws:braket:reservation/test",
             },
@@ -110,7 +110,7 @@ def test_uses_native_configuration_fallbacks(
     """Leave AWS credentials, Region, reservation, and S3 fallback to the native device."""
     device = AmazonBraketDevice("arn:device", wires=2, region=optional_override, reservation_arn=optional_override)
 
-    assert device_configuration == [(AMAZON_BRAKET_QDMI_DEVICE_ID, {"base_url": "arn:device"}, {})]
+    assert device_configuration == [(AMAZON_BRAKET_QDMI_DEVICE_ID, {"backend": "arn:device"}, {})]
     assert device.s3_destination_folder is None
 
 
@@ -205,7 +205,7 @@ def test_overrides_catalogue_configuration(
     assert device_configuration == [
         (
             "amazon.braket.sv1",
-            {"base_url": "arn:override", "custom2": "eu-west-2", "custom3": "arn:reservation"},
+            {"backend": "arn:override", "custom2": "eu-west-2", "custom3": "arn:reservation"},
             {"custom1": "s3://results/run"},
         )
     ]
