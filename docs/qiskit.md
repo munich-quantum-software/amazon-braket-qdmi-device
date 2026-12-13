@@ -94,7 +94,11 @@ for primitive usage and result handling.
 
 Jobs use the standard regional result bucket automatically. Set
 `AMZN_BRAKET_TASK_RESULTS_S3_URI` to an existing `s3://bucket/prefix` only when
-a pre-provisioned destination is required.
+a pre-provisioned destination is required. Pass `output_s3_uri` to
+`AmazonBraketBackend` to set the default for one backend. Use
+`backend.set_options(output_s3_uri=uri, reservation_arn=arn)` for subsequent
+jobs or pass either keyword to `backend.run` for one job. A job reservation
+overrides the session reservation.
 
 ## Use an open QDMI device
 
@@ -103,13 +107,13 @@ Amazon Braket backend:
 
 ```{code-cell} ipython3
 from amazon.braket.qdmi.qiskit import AmazonBraketBackend
-from mqt.core.qdmi import builtin_driver as qdmi_driver
+from amazon.braket.qdmi import open_device
 ```
 
 ```{code-cell} ipython3
 :tags: [skip-execution]
 
-backend = AmazonBraketBackend(device=qdmi_driver.open_device("amazon.braket.sv1"))
+backend = AmazonBraketBackend(device=open_device("amazon.braket.sv1"))
 ```
 
 See

@@ -22,7 +22,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from mqt.core.typing import QDMISessionParameters
+    from mqt.core.qdmi import CustomJobParameter, Device
+    from mqt.core.typing import QDMIJobParameters, QDMISessionParameters
+
+
+AMAZON_BRAKET_QDMI_DEVICE_ID = "amazon.braket.default"
 
 
 def session_parameters(
@@ -39,8 +43,61 @@ def session_parameters(
     parameters: QDMISessionParameters = {}
     if device_arn is not None:
         parameters["base_url"] = device_arn
+    if region is None and reservation_arn is None:
+        return parameters
+
+    from .constants import SessionParameter  # ruff: ignore[import-outside-top-level] - MQT Core is optional.
+
+    custom = {}
     if region is not None:
-        parameters["custom2"] = region
+        custom[SessionParameter.REGION] = region
     if reservation_arn is not None:
-        parameters["custom3"] = reservation_arn
+        custom[SessionParameter.RESERVATION_ARN] = reservation_arn
+    parameters["custom_parameters"] = custom
+    return parameters
+
+
+def open_device(
+    device_id: str = AMAZON_BRAKET_QDMI_DEVICE_ID,
+    *,
+    device_arn: str | None = None,
+    region: str | None = None,
+    reservation_arn: str | None = None,
+) -> Device:
+    """Open a catalogue device with optional ARN, Region and reservation overrides.
+
+    Returns:
+        The selected Amazon Braket device.
+
+    Raises:
+        ValueError: If the generic device has no ARN.
+    """
+    from mqt.core.qdmi import builtin_driver  # ruff: ignore[import-outside-top-level] - MQT Core is optional.
+
+    if device_id == AMAZON_BRAKET_QDMI_DEVICE_ID and not device_arn:
+        msg = "The generic Amazon Braket device requires a non-empty device_arn."
+        raise ValueError(msg)
+    return builtin_driver.open_device(
+        device_id, **session_parameters(device_arn=device_arn, region=region, reservation_arn=reservation_arn)
+    )
+
+
+def job_parameters(*, output_s3_uri: str | None = None, reservation_arn: str | None = None) -> QDMIJobParameters:
+    """Build per-job overrides for the S3 result URI and reservation ARN.
+
+    Returns:
+        The QDMI job mapping. Omitted values leave native defaults in effect.
+
+    Raises:
+        TypeError: If an override is not a string.
+    """
+    from .constants import JobParameter  # ruff: ignore[import-outside-top-level] - MQT Core is optional.
+
+    parameters: dict[CustomJobParameter, str] = {}
+    for key, value in ((JobParameter.OUTPUT_S3_URI, output_s3_uri), (JobParameter.RESERVATION_ARN, reservation_arn)):
+        if value is not None:
+            if not isinstance(value, str):
+                msg = "Amazon Braket job overrides must be strings."
+                raise TypeError(msg)
+            parameters[key] = value
     return parameters

@@ -26,13 +26,12 @@ from typing import TYPE_CHECKING, ClassVar
 from mqt.core.plugins.pennylane import PennyLaneConfigurationError
 from mqt.core.plugins.pennylane.device import QDMIDevice
 
-from . import AMAZON_BRAKET_QDMI_DEVICE_ID
+from . import AMAZON_BRAKET_QDMI_DEVICE_ID, job_parameters
 from ._session import session_parameters
 
 if TYPE_CHECKING:
     from collections.abc import Hashable, Sequence
 
-    from mqt.core.typing import QDMIJobParameters
 
 __all__ = [
     "AmazonBraketAqtIbexQ1Device",
@@ -109,7 +108,6 @@ class AmazonBraketDevice(QDMIDevice):
             raise PennyLaneConfigurationError(msg)
 
         s3_uri = _s3_destination_uri(s3_destination_folder)
-        job_parameters: QDMIJobParameters = {} if s3_uri is None else {"custom1": s3_uri}
 
         self._device_arn = device_arn
         self._s3_destination_folder = s3_destination_folder
@@ -119,7 +117,7 @@ class AmazonBraketDevice(QDMIDevice):
             session_parameters=session_parameters(
                 device_arn=device_arn, region=region or None, reservation_arn=reservation_arn or None
             ),
-            job_parameters=job_parameters,
+            job_parameters=job_parameters(output_s3_uri=s3_uri),
         )
 
     @property

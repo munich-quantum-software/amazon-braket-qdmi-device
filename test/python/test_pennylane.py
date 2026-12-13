@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+from unittest.mock import Mock
 
 import pytest
 
@@ -28,10 +29,11 @@ try:
 except ImportError:
     pytest.skip("Install the PennyLane extra to run these tests.", allow_module_level=True)
 
+from mqt.core import ddsim
 from mqt.core.plugins.pennylane import PennyLaneConfigurationError, QDMIDevice
-from mqt.core.qdmi import builtin_driver as driver
 
 from amazon.braket.qdmi import AMAZON_BRAKET_QDMI_DEVICE_ID
+from amazon.braket.qdmi.constants import JobParameter, SessionParameter
 from amazon.braket.qdmi.pennylane import (
     AmazonBraketAqtIbexQ1Device,
     AmazonBraketDevice,
@@ -48,24 +50,26 @@ from amazon.braket.qdmi.pennylane import (
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from mqt.core.typing import QDMIJobParameters
+
 
 @pytest.fixture
 def device_configuration(
     monkeypatch: pytest.MonkeyPatch,
-) -> list[tuple[str, Mapping[str, object], Mapping[str, object]]]:
+) -> list[tuple[str, Mapping[str, object], QDMIJobParameters]]:
     """Capture the provider-neutral constructor boundary without opening AWS.
 
     Returns:
         The captured device ID, session parameters, and job parameters.
     """
-    calls: list[tuple[str, Mapping[str, object], Mapping[str, object]]] = []
+    calls: list[tuple[str, Mapping[str, object], QDMIJobParameters]] = []
 
     def initialize(
         _device: QDMIDevice,
         device_id: str,
         *,
         session_parameters: Mapping[str, object],
-        job_parameters: Mapping[str, object] | None = None,
+        job_parameters: QDMIJobParameters | None = None,
         **_kwargs: object,
     ) -> None:
         calls.append((device_id, session_parameters, dict(job_parameters or {})))
@@ -75,7 +79,7 @@ def device_configuration(
 
 
 def test_configures_explicit_qdmi_parameters(
-    device_configuration: list[tuple[str, Mapping[str, object], Mapping[str, object]]],
+    device_configuration: list[tuple[str, Mapping[str, object], QDMIJobParameters]],
 ) -> None:
     """Translate explicit Braket options to QDMI session and job fields."""
     device = AmazonBraketDevice(
@@ -91,10 +95,12 @@ def test_configures_explicit_qdmi_parameters(
             AMAZON_BRAKET_QDMI_DEVICE_ID,
             {
                 "base_url": "arn:aws:braket:::device/quantum-simulator/amazon/sv1",
-                "custom2": "eu-west-2",
-                "custom3": "arn:aws:braket:reservation/test",
+                "custom_parameters": {
+                    SessionParameter.REGION: "eu-west-2",
+                    SessionParameter.RESERVATION_ARN: "arn:aws:braket:reservation/test",
+                },
             },
-            {"custom1": "s3://results/qaoa/run"},
+            {JobParameter.OUTPUT_S3_URI: "s3://results/qaoa/run"},
         )
     ]
     assert device.device_arn is not None
@@ -104,7 +110,7 @@ def test_configures_explicit_qdmi_parameters(
 
 @pytest.mark.parametrize("optional_override", [None, ""])
 def test_uses_native_configuration_fallbacks(
-    device_configuration: list[tuple[str, Mapping[str, object], Mapping[str, object]]],
+    device_configuration: list[tuple[str, Mapping[str, object], QDMIJobParameters]],
     optional_override: str | None,
 ) -> None:
     """Leave AWS credentials, Region, reservation, and S3 fallback to the native device."""
@@ -128,7 +134,7 @@ def test_uses_native_configuration_fallbacks(
     ],
 )
 def test_rejects_invalid_configuration(
-    device_configuration: list[tuple[str, Mapping[str, object], Mapping[str, object]]],
+    device_configuration: list[tuple[str, Mapping[str, object], QDMIJobParameters]],
     device_arn: str,
     destination: tuple[str, str],
     match: str,
@@ -140,7 +146,7 @@ def test_rejects_invalid_configuration(
 
 
 def test_catalogue_device_rejects_empty_arn(
-    device_configuration: list[tuple[str, Mapping[str, object], Mapping[str, object]]],
+    device_configuration: list[tuple[str, Mapping[str, object], QDMIJobParameters]],
 ) -> None:
     """Require a non-empty ARN when overriding a PennyLane catalogue device."""
     with pytest.raises(PennyLaneConfigurationError, match="device_arn"):
@@ -149,7 +155,7 @@ def test_catalogue_device_rejects_empty_arn(
 
 
 def test_stable_pennylane_entry_point(
-    device_configuration: list[tuple[str, Mapping[str, object], Mapping[str, object]]],
+    device_configuration: list[tuple[str, Mapping[str, object], QDMIJobParameters]],
 ) -> None:
     """Construct the specialization through its stable PennyLane device ID."""
     device = qp.device(
@@ -177,7 +183,7 @@ def test_stable_pennylane_entry_point(
     ],
 )
 def test_catalogue_pennylane_entry_points(
-    device_configuration: list[tuple[str, Mapping[str, object], Mapping[str, object]]],
+    device_configuration: list[tuple[str, Mapping[str, object], QDMIJobParameters]],
     device_id: str,
     device_type: type[AmazonBraketDevice],
 ) -> None:
@@ -190,7 +196,7 @@ def test_catalogue_pennylane_entry_points(
 
 
 def test_overrides_catalogue_configuration(
-    device_configuration: list[tuple[str, Mapping[str, object], Mapping[str, object]]],
+    device_configuration: list[tuple[str, Mapping[str, object], QDMIJobParameters]],
 ) -> None:
     """Override catalogue defaults through the same provider-specific options."""
     device = AmazonBraketSV1Device(
@@ -205,21 +211,26 @@ def test_overrides_catalogue_configuration(
     assert device_configuration == [
         (
             "amazon.braket.sv1",
-            {"base_url": "arn:override", "custom2": "eu-west-2", "custom3": "arn:reservation"},
-            {"custom1": "s3://results/run"},
+            {
+                "base_url": "arn:override",
+                "custom_parameters": {
+                    SessionParameter.REGION: "eu-west-2",
+                    SessionParameter.RESERVATION_ARN: "arn:reservation",
+                },
+            },
+            {JobParameter.OUTPUT_S3_URI: "s3://results/run"},
         )
     ]
 
 
 def test_samples_with_qnode_shots(monkeypatch: pytest.MonkeyPatch) -> None:
     """Execute through MQT Core with the QNode's explicit shot count."""
-    open_native = driver.open_device
-    monkeypatch.setattr(
-        "mqt.core.plugins.pennylane.device.open_device",
-        lambda _device_id, **_kwargs: open_native("mqt.ddsim.default", custom1="2"),
-    )
+    simulator = ddsim.open_device(num_qubits=2)
+    opened = Mock(return_value=simulator)
+    monkeypatch.setattr("mqt.core.plugins.pennylane.device.open_device", opened)
     device = AmazonBraketSV1Device(wires=["left", "right"])
-    assert device.device_id == "amazon.braket.sv1"
+    opened.assert_called_once_with("amazon.braket.sv1")
+    assert device.device_id == simulator.id
 
     @qp.qnode(device, shots=5)
     def circuit() -> qp.measurements.CountsMP:

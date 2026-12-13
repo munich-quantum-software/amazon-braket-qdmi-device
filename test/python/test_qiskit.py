@@ -22,8 +22,10 @@ from __future__ import annotations
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
+from unittest.mock import Mock
 
 import pytest
+from mqt.core import ddsim
 from mqt.core.mlir import (
     CompilationOptions,
     CompilerTarget,
@@ -34,12 +36,12 @@ from mqt.core.mlir import (
     serialize_program,
 )
 from mqt.core.plugins.qiskit.backend import QDMIBackend
-from mqt.core.qdmi import ProgramFormat
+from mqt.core.qdmi import ProgramFormat, builtin_driver
 from qiskit import ClassicalRegister, QuantumCircuit
 from qiskit.circuit import Gate
 
 from amazon.braket.qdmi import AMAZON_BRAKET_QDMI_DEVICE_ID
-from amazon.braket.qdmi import qiskit as braket_qiskit
+from amazon.braket.qdmi.constants import JobParameter, SessionParameter
 from amazon.braket.qdmi.qiskit import AmazonBraketBackend
 
 if TYPE_CHECKING:
@@ -76,7 +78,7 @@ def backend_configuration(
         else:
             assert device_id is None
 
-    monkeypatch.setattr(braket_qiskit, "open_device", open_device)
+    monkeypatch.setattr(builtin_driver, "open_device", open_device)
     monkeypatch.setattr(QDMIBackend, "__init__", initialize)
     return calls
 
@@ -94,7 +96,12 @@ def test_opens_catalogue_device(
     assert backend_configuration == [
         (
             "amazon.braket.sv1",
-            {"custom2": "eu-west-2", "custom3": "arn:reservation"},
+            {
+                "custom_parameters": {
+                    SessionParameter.REGION: "eu-west-2",
+                    SessionParameter.RESERVATION_ARN: "arn:reservation",
+                }
+            },
         )
     ]
 
@@ -118,7 +125,12 @@ def test_empty_catalogue_overrides(
 ) -> None:
     """Forward explicit empty connection overrides for a named Qiskit backend."""
     AmazonBraketBackend("amazon.braket.sv1", device_arn="", region="", reservation_arn="")
-    assert backend_configuration == [("amazon.braket.sv1", {"base_url": "", "custom2": "", "custom3": ""})]
+    assert backend_configuration == [
+        (
+            "amazon.braket.sv1",
+            {"base_url": "", "custom_parameters": {SessionParameter.REGION: "", SessionParameter.RESERVATION_ARN: ""}},
+        )
+    ]
 
 
 def test_generic_device_requires_arn(
@@ -149,6 +161,23 @@ def test_open_device_rejects_session_overrides(
             region="us-east-1",
         )
     assert not backend_configuration
+
+
+def test_job_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Encode job defaults and per-run settings without submitting to AWS."""
+    job = Mock()
+    monkeypatch.setattr("mqt.core.plugins.qiskit.backend.QDMIJob", job)
+    backend = AmazonBraketBackend(device=ddsim.open_device(num_qubits=2), output_s3_uri="s3://results/default")
+    backend.set_options(reservation_arn="arn:default")
+    circuit = QuantumCircuit(1, 1)
+    circuit.measure(0, 0)
+    backend.run(circuit, reservation_arn="arn:override", output_s3_uri=None)
+    assert job.call_args.kwargs["job_parameters"] == {JobParameter.RESERVATION_ARN: "arn:override"}
+    backend.run(circuit)
+    assert job.call_args.kwargs["job_parameters"] == {
+        JobParameter.RESERVATION_ARN: "arn:default",
+        JobParameter.OUTPUT_S3_URI: "s3://results/default",
+    }
 
 
 def test_core_measure_all_transport_fixture() -> None:
