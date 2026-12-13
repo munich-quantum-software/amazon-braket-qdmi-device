@@ -61,7 +61,7 @@ def test_installed_catalogue() -> None:
     for device_id, device in devices.items():
         assert device["prefix"] == AMAZON_BRAKET_QDMI_PREFIX
         if device_id != AMAZON_BRAKET_QDMI_DEVICE_ID:
-            assert device["session"]["base-url"].startswith("arn:aws:braket:")
+            assert device["session"]["backend"].startswith("arn:aws:braket:")
 
 
 def test_include_dir_exists() -> None:
