@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from mqt.core.qdmi import CustomJobParameter, Device
-    from mqt.core.typing import QDMIJobParameters, QDMISessionParameters
+    from mqt.core.typing import QDMISessionParameters
 
 
 AMAZON_BRAKET_QDMI_DEVICE_ID = "amazon.braket.default"
@@ -82,22 +82,21 @@ def open_device(
     )
 
 
-def job_parameters(*, output_s3_uri: str | None = None, reservation_arn: str | None = None) -> QDMIJobParameters:
-    """Build per-job overrides for the S3 result URI and reservation ARN.
+def job_parameters(*, output_s3_uri: str | None = None) -> dict[CustomJobParameter, str]:
+    """Build the per-job override for the S3 result URI.
 
     Returns:
-        The QDMI job mapping. Omitted values leave native defaults in effect.
+        The QDMI job mapping. Omit the URI to use the native default.
 
     Raises:
-        TypeError: If an override is not a string.
+        TypeError: If the override is not a string.
     """
+    if output_s3_uri is None:
+        return {}
+    if not isinstance(output_s3_uri, str):
+        msg = "The Amazon Braket S3 result URI must be a string."
+        raise TypeError(msg)
+
     from .constants import JobParameter  # ruff: ignore[import-outside-top-level] - MQT Core is optional.
 
-    parameters: dict[CustomJobParameter, str] = {}
-    for key, value in ((JobParameter.OUTPUT_S3_URI, output_s3_uri), (JobParameter.RESERVATION_ARN, reservation_arn)):
-        if value is not None:
-            if not isinstance(value, str):
-                msg = "Amazon Braket job overrides must be strings."
-                raise TypeError(msg)
-            parameters[key] = value
-    return parameters
+    return {JobParameter.OUTPUT_S3_URI: output_s3_uri}

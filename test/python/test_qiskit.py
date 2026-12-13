@@ -168,16 +168,12 @@ def test_job_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
     job = Mock()
     monkeypatch.setattr("mqt.core.plugins.qiskit.backend.QDMIJob", job)
     backend = AmazonBraketBackend(device=ddsim.open_device(num_qubits=2), output_s3_uri="s3://results/default")
-    backend.set_options(reservation_arn="arn:default")
     circuit = QuantumCircuit(1, 1)
     circuit.measure(0, 0)
-    backend.run(circuit, reservation_arn="arn:override", output_s3_uri=None)
-    assert job.call_args.kwargs["job_parameters"] == {JobParameter.RESERVATION_ARN: "arn:override"}
+    backend.run(circuit, output_s3_uri=None)
+    assert job.call_args.kwargs["job_parameters"] is None
     backend.run(circuit)
-    assert job.call_args.kwargs["job_parameters"] == {
-        JobParameter.RESERVATION_ARN: "arn:default",
-        JobParameter.OUTPUT_S3_URI: "s3://results/default",
-    }
+    assert job.call_args.kwargs["job_parameters"] == {JobParameter.OUTPUT_S3_URI: "s3://results/default"}
 
 
 def test_core_measure_all_transport_fixture() -> None:

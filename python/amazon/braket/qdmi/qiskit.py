@@ -51,11 +51,11 @@ class AmazonBraketBackend(QDMIBackend):
         device_arn: Optional ARN override. The generic device requires an ARN.
         region: Optional AWS Region override.
         reservation_arn: Session reservation ARN. Override it per job with
-            ``run(reservation_arn=...)``.
+            ``run(reservation_id=...)``.
         output_s3_uri: Default S3 destination for job results.
     """
 
-    _job_options: ClassVar[Mapping[str, object]] = {"output_s3_uri": None, "reservation_arn": None}
+    _job_options: ClassVar[Mapping[str, object]] = {"output_s3_uri": None}
     _job_parameters = staticmethod(job_parameters)
 
     def __init__(

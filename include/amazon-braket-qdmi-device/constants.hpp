@@ -72,14 +72,6 @@
 #define AMAZON_BRAKET_QDMI_DEVICE_JOB_PARAMETER_OUTPUTS3URI                    \
   QDMI_DEVICE_JOB_PARAMETER_CUSTOM1
 
-/// `char*` (string) AWS Braket Reservation ARN.
-///
-/// Optional parameter. When set, the quantum task is submitted into
-/// the specified reserved time window instead of the public on-demand queue.
-/// The reservation must be in the same region as the device.
-#define AMAZON_BRAKET_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ARN                \
-  QDMI_DEVICE_JOB_PARAMETER_CUSTOM3
-
 /// `char*` (string) resolved S3 directory for this job's results.
 ///
 /// The value is available after Amazon Braket returns the task metadata

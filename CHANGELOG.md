@@ -12,11 +12,12 @@ releases may include breaking changes.
 
 ### Added
 
+- ✨ Use the standard QDMI job reservation ID to select and inspect Braket
+  reservations ([#365]) ([**@burgholzer**])
 - ✨ Select an Amazon Braket device ARN through the standard QDMI backend
   parameter ([#356]) ([**@marcelwa**])
 - ✨ Expose typed Amazon Braket QDMI aliases, `open_device` and
-  `job_parameters`. Set S3 and reservation overrides per Qiskit job ([#355])
-  ([**@marcelwa**])
+  `job_parameters`. Set S3 overrides per Qiskit job ([#355]) ([**@marcelwa**])
 - ✨ Report full connectivity and operation applicability through standard QDMI
   properties ([#353]) ([**@burgholzer**])
 - 🧪 Check the Braket device against the shared QDMI conformance suite ([#280])
@@ -328,6 +329,7 @@ _This is the initial release of the `amazon-braket-qdmi-device` project._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#365]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/365
 [#356]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/356
 [#355]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/355
 [#353]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/353

@@ -82,15 +82,15 @@ These count HTTP attempts, not distinct failed QuantumTasks.
 With MQT Core 4.3, use `amazon.braket.qdmi.open_device` with a catalogue ID or
 an explicit `device_arn`. The optional `region` and `reservation_arn` arguments
 override session defaults. Pass
-`custom_parameters=job_parameters(output_s3_uri=uri, reservation_arn=arn)` to
-`device.submit_job` for per-job overrides. Import `job_parameters` from
-`amazon.braket.qdmi`. Omit either value to inherit its native default.
+`custom_parameters=job_parameters(output_s3_uri=uri)` to `device.submit_job` to
+choose the S3 destination. Import `job_parameters` from `amazon.braket.qdmi`.
+Omit the URI to inherit the native default.
 
 For direct MQT Core calls, `amazon.braket.qdmi.constants` exposes enum aliases.
 Use `SessionParameter.REGION` and `SessionParameter.RESERVATION_ARN` as
 `custom_parameters` keys when opening a session. Use
-`JobParameter.OUTPUT_S3_URI` and `JobParameter.RESERVATION_ARN` for a job. Query
-`JobProperty.OUTPUT_S3_URI` for the resolved destination.
+`JobParameter.OUTPUT_S3_URI` for a job. Query `JobProperty.OUTPUT_S3_URI` for
+the resolved destination.
 
 Set the Amazon Braket device ARN before initializing a direct QDMI session:
 
@@ -153,8 +153,15 @@ Set the ordered circuit payloads with
 `AMAZON_BRAKET_QDMI_device_job_set_programs`. All programs in one job share
 these parameters.
 
-| Parameter                                                 | Type                  | Required | Description                                |
-| --------------------------------------------------------- | --------------------- | -------- | ------------------------------------------ |
-| `QDMI_DEVICE_JOB_PARAMETER_SHOTSNUM`                      | `size_t`              | No       | Shots per program; defaults to 100         |
-| `AMAZON_BRAKET_QDMI_DEVICE_JOB_PARAMETER_OUTPUTS3URI`     | `char*`               | No       | Complete S3 URI for QuantumTask results    |
-| `AMAZON_BRAKET_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ARN` | `char*`               | No       | Reservation ARN for a reserved time window |
+| Parameter                                             | Type     | Required | Description                                |
+| ----------------------------------------------------- | -------- | -------- | ------------------------------------------ |
+| `QDMI_DEVICE_JOB_PARAMETER_SHOTSNUM`                  | `size_t` | No       | Shots per program; defaults to 100         |
+| `AMAZON_BRAKET_QDMI_DEVICE_JOB_PARAMETER_OUTPUTS3URI` | `char*`  | No       | Complete S3 URI for QuantumTask results    |
+| `QDMI_DEVICE_JOB_PARAMETER_RESERVATIONID`             | `char*`  | No       | Reservation ARN for a reserved time window |
+
+The job reservation ID is an AWS reservation ARN for the device's region. In MQT
+Core, pass it as `reservation_id` when submitting the job and read it from
+`job.reservation_id`. An explicit job reservation overrides the session default.
+Probing support with `NULL` leaves the selected reservation unchanged. The
+native `QDMI_DEVICE_JOB_PROPERTY_RESERVATIONID` reports the associated ARN,
+including for reopened tasks when AWS supplies the association.
