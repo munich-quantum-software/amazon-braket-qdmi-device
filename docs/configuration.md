@@ -79,9 +79,9 @@ These count HTTP attempts, not distinct failed QuantumTasks.
 
 ## Device session
 
-With MQT Core 4.3, use `amazon.braket.qdmi.open_device` with a catalogue ID or
-an explicit `device_arn`. The optional `region` and `reservation_arn` arguments
-override session defaults. Pass
+Use `amazon.braket.qdmi.open_device` with a catalogue ID or an explicit
+`device_arn`. The optional `region` and `reservation_arn` arguments override
+session defaults. Pass
 `custom_parameters=job_parameters(output_s3_uri=uri, reservation_arn=arn)` to
 `device.submit_job` for per-job overrides. Import `job_parameters` from
 `amazon.braket.qdmi`. Omit either value to inherit its native default.

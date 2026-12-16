@@ -83,7 +83,7 @@ napoleon_numpy_docstring = False
 
 intersphinx_mapping = {
     "python": ("https://docs.python.org/3", None),
-    "mqt-core": ("https://mqt.readthedocs.io/projects/core/stable", None),
+    "mqt-core": ("https://mqt.readthedocs.io/projects/core/latest", None),
 }
 
 html_theme = "furo"

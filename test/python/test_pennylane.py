@@ -50,6 +50,7 @@ from amazon.braket.qdmi.pennylane import (
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from mqt.core.qdmi import Device
     from mqt.core.typing import QDMIJobParameters
 
 
@@ -64,15 +65,18 @@ def device_configuration(
     """
     calls: list[tuple[str, Mapping[str, object], QDMIJobParameters]] = []
 
+    opened = Mock()
+    monkeypatch.setattr("mqt.core.qdmi.builtin_driver.open_device", opened)
+
     def initialize(
         _device: QDMIDevice,
-        device_id: str,
         *,
-        session_parameters: Mapping[str, object],
+        device: Device,
         job_parameters: QDMIJobParameters | None = None,
         **_kwargs: object,
     ) -> None:
-        calls.append((device_id, session_parameters, dict(job_parameters or {})))
+        assert device is opened.return_value
+        calls.append((opened.call_args.args[0], opened.call_args.kwargs, dict(job_parameters or {})))
 
     monkeypatch.setattr(QDMIDevice, "__init__", initialize)
     return calls
@@ -143,6 +147,15 @@ def test_rejects_invalid_configuration(
     with pytest.raises(PennyLaneConfigurationError, match=match):
         AmazonBraketDevice(device_arn, wires=2, s3_destination_folder=destination)
     assert not device_configuration
+
+
+def test_missing_generic_arn_is_a_configuration_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A missing ARN must fail before contacting AWS."""
+    opened = Mock()
+    monkeypatch.setattr("mqt.core.qdmi.builtin_driver.open_device", opened)
+    with pytest.raises(PennyLaneConfigurationError, match="device_arn"):
+        AmazonBraketDevice()
+    opened.assert_not_called()
 
 
 def test_catalogue_device_rejects_empty_arn(
@@ -227,7 +240,7 @@ def test_samples_with_qnode_shots(monkeypatch: pytest.MonkeyPatch) -> None:
     """Execute through MQT Core with the QNode's explicit shot count."""
     simulator = ddsim.open_device(num_qubits=2)
     opened = Mock(return_value=simulator)
-    monkeypatch.setattr("mqt.core.plugins.pennylane.device.open_device", opened)
+    monkeypatch.setattr("mqt.core.qdmi.builtin_driver.open_device", opened)
     device = AmazonBraketSV1Device(wires=["left", "right"])
     opened.assert_called_once_with("amazon.braket.sv1")
     assert device.device_id == simulator.id

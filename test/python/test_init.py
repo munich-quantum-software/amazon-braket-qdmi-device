@@ -21,6 +21,8 @@ from __future__ import annotations
 
 import ctypes
 import json
+import subprocess
+import sys
 from importlib import import_module
 from importlib.metadata import entry_points
 from pathlib import Path
@@ -33,6 +35,19 @@ from amazon.braket.qdmi import (
     AMAZON_BRAKET_QDMI_LIBRARY_PATH,
     AMAZON_BRAKET_QDMI_PREFIX,
 )
+
+
+def test_base_package_without_optional_dependencies() -> None:
+    """Expose the provider helpers without loading MQT Core or an SDK."""
+    script = """
+import sys
+for name in ("mqt", "qiskit", "pennylane"):
+    sys.modules[name] = None
+from amazon.braket.qdmi import job_parameters, open_device
+assert callable(open_device)
+assert job_parameters() == {}
+"""
+    subprocess.run([sys.executable, "-I", "-c", script], check=True)  # ruff: ignore[subprocess-without-shell-equals-true] - fixed interpreter and source
 
 
 def test_qdmi_device_metadata() -> None:
