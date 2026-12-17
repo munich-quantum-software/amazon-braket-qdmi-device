@@ -22,7 +22,7 @@
 
 #pragma once
 
-#include "amazon_braket_qdmi/device.h"
+#include "amazon_braket_qdmi/device.h" // IWYU pragma: export
 
 /// Environment variables used as fallback session parameters.
 #define AMAZON_BRAKET_QDMI_DEVICE_ENV_DEVICE_ARN "AMAZON_BRAKET_DEVICE_ARN"
@@ -43,15 +43,6 @@
 /// in both views.
 #define AMAZON_BRAKET_QDMI_DEVICE_PROPERTY_SUPPORTEDOPERATIONS                 \
   QDMI_DEVICE_PROPERTY_CUSTOM1
-
-/// The accepted operation parameter values.
-///
-/// Returns NUL-terminated UTF-8 `mqt.operation-parameters.v1` JSON.
-/// Rigetti RX reports its four fixed native angles through this temporary
-/// contract. Other operations return @ref QDMI_ERROR_NOTSUPPORTED.
-/// @see QDMI_OPERATION_PROPERTY_CUSTOM2
-#define AMAZON_BRAKET_QDMI_OPERATION_PROPERTY_MQT_PARAMETERS                   \
-  QDMI_OPERATION_PROPERTY_CUSTOM2
 
 /// `char*` (string) Amazon Braket device ARN.
 ///

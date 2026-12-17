@@ -20,9 +20,19 @@ cmake_minimum_required(VERSION 3.28...4.5)
 
 project(
   amazon-braket-qdmi-device
-  VERSION 1.4.3
+  VERSION 1.5.0
   LANGUAGES C CXX
   DESCRIPTION "Amazon Braket QDMI Device Implementation")
+
+set(PROJECT_VERSION_PRERELEASE ".dev0")
+set(PROJECT_VERSION_FULL "${PROJECT_VERSION}${PROJECT_VERSION_PRERELEASE}")
+
+if(SKBUILD AND NOT PROJECT_VERSION_FULL STREQUAL SKBUILD_PROJECT_VERSION_FULL)
+  message(
+    FATAL_ERROR
+      "CMake version ${PROJECT_VERSION_FULL} differs from Python version ${SKBUILD_PROJECT_VERSION_FULL}"
+  )
+endif()
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE
@@ -55,11 +65,6 @@ option(BUILD_AMAZON_BRAKET_TESTS "Build tests for the Amazon Braket QDMI device"
        ${PROJECT_IS_TOP_LEVEL})
 option(BUILD_AMAZON_BRAKET_LIVE_TESTS
        "Build tests that access AWS and may submit paid Amazon Braket tasks" OFF)
-option(BUILD_AMAZON_BRAKET_QDMI_DOCS "Build API documentation" OFF)
-
-if(BUILD_AMAZON_BRAKET_QDMI_DOCS AND USE_INSTALLED_AMAZON_BRAKET_QDMI_DEVICE)
-  message(FATAL_ERROR "Documentation requires a source build")
-endif()
 
 if(USE_INSTALLED_AMAZON_BRAKET_QDMI_DEVICE)
   find_package(amazon-braket-qdmi-device ${PROJECT_VERSION} REQUIRED CONFIG)
@@ -77,10 +82,6 @@ set(QDMI_TARGET_NAME "amazon-braket-qdmi-device")
 # add main library code
 if(NOT USE_INSTALLED_AMAZON_BRAKET_QDMI_DEVICE)
   add_subdirectory(src)
-endif()
-
-if(BUILD_AMAZON_BRAKET_QDMI_DOCS)
-  add_subdirectory(docs)
 endif()
 
 # add test code

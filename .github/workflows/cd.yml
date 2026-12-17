@@ -1,41 +1,62 @@
 name: CD 🚀
 on:
-  push:
-    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
-  release:
-    types: [published]
   workflow_dispatch:
+    inputs:
+      version:
+        description: Release version (X.Y.Z)
+        required: true
+        type: string
 
 permissions: {}
 
-jobs:
-  build-sdist:
-    name: 🚀 CD
-    permissions:
-      contents: read
-    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-python-packaging-sdist.yml@4e380c0bb1774aa8b9dd53194f4a7f6575cc3d42 # v2.5.10
+concurrency:
+  group: release
+  queue: max
+  cancel-in-progress: false
 
-  build-wheel:
-    name: 🚀 CD
+jobs:
+  check-release:
+    name: 🔍 Check release
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        runs-on:
-          - ubuntu-26.04
-          - ubuntu-26.04-arm
-          - macos-26
-          - windows-2025
-          - windows-11-arm
-    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-python-packaging-wheel-cibuildwheel.yml@4e380c0bb1774aa8b9dd53194f4a7f6575cc3d42 # v2.5.10
-    with:
-      runs-on: ${{ matrix.runs-on }}
+    runs-on: ubuntu-slim
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
+      - name: Check branch and project version
+        id: version
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          version=$(uv version --short)
+          if [[ ! "$version" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ || "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "Release requires a stable X.Y.Z version on main." >&2
+            exit 1
+          fi
+          if [[ "$RELEASE_VERSION" != "$version" ]]; then
+            echo "Requested version $RELEASE_VERSION does not match project version $version." >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build-python:
+    name: 🐍 Packaging
+    needs: check-release
+    permissions:
+      contents: read
+    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-python-packaging-cibuildwheel.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
 
   build-cpp:
-    name: 📦 Package native archives
-    if: github.event_name != 'release'
-    needs: build-wheel
+    name: 📦 Package C++ binaries
+    needs: build-python
     permissions:
       contents: read
     strategy:
@@ -51,56 +72,46 @@ jobs:
     with:
       runs-on: ${{ matrix.runs-on }}
 
-  upload-archives:
-    name: Attach archives to the draft release
-    if: github.event_name == 'push' && !github.event.deleted
-    needs: build-cpp
-    runs-on: ubuntu-latest
+  approve-release:
+    name: 🔐 Approve release
+    needs: [build-python, build-cpp]
+    runs-on: ubuntu-slim
+    environment: release
+    steps:
+      - run: echo "Release approved."
+
+  publish-github:
+    name: 🚀 Publish to GitHub
+    needs: [check-release, approve-release]
     permissions:
       contents: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: cpp-archives-*
-          path: archives
-          merge-multiple: true
-      - name: Attach verified assets before publication
-        working-directory: archives
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          [[ "$TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]
-          shopt -s nullglob
-          archives=(amazon-braket-qdmi-device_"$TAG"_*.tar.gz)
-          [[ ${#archives[@]} -eq 5 ]]
-          [[ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" == true ]]
-          sha256sum -- "${archives[@]}" > SHA256SUMS
-          gh release upload "$TAG" "${archives[@]}" SHA256SUMS --clobber
+    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-github-release.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
+    secrets:
+      APP_ID: ${{ secrets.APP_ID }}
+      APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+    with:
+      version: ${{ needs.check-release.outputs.version }}
+      release-name: Amazon Braket QDMI Device ${{ needs.check-release.outputs.version }} Release
 
-  deploy:
-    name: 🚀 Publish
-    needs: [build-sdist, build-wheel]
-    if: github.event_name == 'release' && github.event.action == 'published'
-    permissions:
-      attestations: write
-      contents: read
-      id-token: write
+  publish-pypi:
+    name: 🚀 Publish to PyPI
     runs-on: ubuntu-latest
     environment:
       name: pypi
       url: https://pypi.org/p/amazon-braket-qdmi
+    needs: [build-python, publish-github]
+    permissions:
+      attestations: write # Needed to attest the built artifacts
+      contents: read
+      id-token: write # Needed to attest and to publish to PyPI
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: cibw-*
           path: dist
           merge-multiple: true
-
       - name: Generate artifact attestation for sdist and wheels
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: dist/*
-
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

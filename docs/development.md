@@ -10,6 +10,10 @@ cmake --build --preset release
 ctest --preset release
 ```
 
+The shared QDMI device conformance suite runs against an injected offline Braket
+client with synthetic device capabilities. Run it with
+`ctest --preset release -R DeviceConformance`.
+
 The hermetic tests use injected AWS clients and need no credentials or network
 access. CMake does not register tests that access AWS unless
 `BUILD_AMAZON_BRAKET_LIVE_TESTS=ON` is set explicitly.
@@ -54,8 +58,8 @@ deliberately. Native provider-access tests use the `live` label and are
 registered only in the live CMake configuration.
 
 To test a pre-provisioned destination instead, set
-`AMZN_BRAKET_TASK_RESULTS_S3_URI`. The dedicated per-job S3 fixture exercises
-the job-parameter override.
+`AMZN_BRAKET_TASK_RESULTS_S3_URI`. The per-job S3 test sets the job-parameter
+override to a subdirectory of that destination.
 
 ## Python tests
 
@@ -97,21 +101,15 @@ tests. An enabled test reports authentication failures instead of skipping them.
 
 ## Documentation
 
-Build the Sphinx and MyST documentation and standalone Doxygen native API with
-the dedicated nox session. Doxygen 1.15 or newer must be available on `PATH`:
+Install `uv` and put Doxygen 1.15+ on `PATH`. Edit guides in `docs/` and API
+docs in public headers and docstrings.
 
-```console
-uvx nox -s docs
-```
+- Build HTML in `docs/_build/html/` with `uvx nox --non-interactive -s docs`.
+- Preview locally with `uvx nox -s docs`.
+- Check links with `uvx nox -s docs -- -b linkcheck`.
 
-Use the same session for link validation:
-
-```console
-uvx nox -s docs -- -b linkcheck
-```
-
-Documentation examples are static and never submit quantum tasks during a build.
-Generated HTML, including the native API, is written to `docs/_build/html`.
+MyST cells run during the build. Tag cells that need credentials or Slurm with
+`:tags: [skip-execution]`.
 
 ## Repository structure
 

@@ -70,7 +70,7 @@ file(
   "${consumer}/CMakeLists.txt"
   CONTENT
   [=[
-cmake_minimum_required(VERSION 3.24)
+cmake_minimum_required(VERSION 3.28)
 project(installed-consumer LANGUAGES C)
 find_package(@package@ REQUIRED CONFIG PATHS "@installed_prefix@" NO_DEFAULT_PATH)
 add_executable(consumer main.c)

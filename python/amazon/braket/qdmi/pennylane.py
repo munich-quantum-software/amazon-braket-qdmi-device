@@ -23,7 +23,8 @@ import re
 import unicodedata
 from typing import TYPE_CHECKING, ClassVar
 
-from mqt.core.plugins.pennylane import PennyLaneConfigurationError, QDMIDevice
+from mqt.core.plugins.pennylane import PennyLaneConfigurationError
+from mqt.core.plugins.pennylane.device import QDMIDevice
 
 from . import AMAZON_BRAKET_QDMI_DEVICE_ID
 from ._session import session_parameters

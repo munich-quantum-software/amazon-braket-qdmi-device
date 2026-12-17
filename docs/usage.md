@@ -1,7 +1,7 @@
 # Native job execution
 
 Use
-[MQT Core's QDMI client](https://mqt.readthedocs.io/projects/core/en/latest/qdmi/driver.html)
+[MQT Core's QDMI client](https://mqt.readthedocs.io/projects/core/latest/qdmi/driver.html)
 for device discovery, submission, and result retrieval. This page describes the
 Amazon Braket execution model; {doc}`configuration` covers AWS credentials and
 session settings, and {doc}`api` lists the supported native interfaces.

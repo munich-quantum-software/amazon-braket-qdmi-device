@@ -64,7 +64,6 @@ struct AMAZON_BRAKET_QDMI_Operation_impl_d {
   std::string name_;
   std::optional<size_t> numQubits_;
   std::optional<size_t> numParams_;
-  std::vector<AMAZON_BRAKET_QDMI_Site_impl_d*> applicableSites_;
   std::vector<SiteFidelity> siteFidelities_;
 };
 
@@ -89,8 +88,8 @@ struct ParsedDeviceProperties {
   std::vector<AMAZON_BRAKET_QDMI_Site_impl_d*> sitesPtr;
   std::unordered_map<std::string, AMAZON_BRAKET_QDMI_Site_impl_d*> sitesMap;
 
-  std::vector<AMAZON_BRAKET_QDMI_Site_impl_d*> connectivity;
-  bool fullyConnected = false;
+  /// An absent map represents full connectivity.
+  std::optional<std::vector<AMAZON_BRAKET_QDMI_Site_impl_d*>> couplingMap;
 
   std::vector<std::unique_ptr<AMAZON_BRAKET_QDMI_Operation_impl_d>> operations;
   std::vector<AMAZON_BRAKET_QDMI_Operation_impl_d*> allOperationsPtr;
@@ -153,8 +152,6 @@ private:
   static auto parseOperations(Aws::Braket::Model::DeviceType deviceType,
                               const Aws::Utils::Json::JsonView& propertiesJson,
                               ParsedDeviceProperties& properties) -> int;
-  static auto populateOperationSites(ParsedDeviceProperties& properties)
-      -> void;
   static auto
   parseOperationFidelities(const Aws::Utils::Json::JsonView& propertiesJson,
                            ParsedDeviceProperties& properties) -> void;

@@ -1,3 +1,11 @@
+---
+file_format: mystnb
+kernelspec:
+  name: python3
+language_info:
+  name: python
+---
+
 # Amazon Braket on Slurm
 
 Run a Braket workload in your site's QDMI environment with AWS credentials
@@ -9,8 +17,8 @@ application opens.
 Save this Qiskit workload as `bell.py`. This example requests and opens the
 fixed catalogue ID `amazon.braket.sv1`:
 
-```{code-block} python
-:caption: bell.py
+```{code-cell} ipython3
+:tags: [skip-execution]
 
 from qiskit import QuantumCircuit
 
@@ -36,7 +44,9 @@ allocation record to select the QDMI device. See
 
 For PennyLane, pass the selected device to the adapter:
 
-```python
+```{code-cell} ipython3
+:tags: [skip-execution]
+
 from mqt.core.plugins.pennylane import QDMIDevice
 from mqt.core.qdmi import builtin_driver as qdmi_driver
 

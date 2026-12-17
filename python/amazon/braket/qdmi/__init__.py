@@ -23,8 +23,6 @@ import sys
 from importlib.metadata import distribution
 from pathlib import Path
 
-from ._version import version as __version__
-
 __all__ = [
     "AMAZON_BRAKET_QDMI_CATALOG_PATH",
     "AMAZON_BRAKET_QDMI_CMAKE_DIR",
@@ -32,7 +30,6 @@ __all__ = [
     "AMAZON_BRAKET_QDMI_INCLUDE_DIR",
     "AMAZON_BRAKET_QDMI_LIBRARY_PATH",
     "AMAZON_BRAKET_QDMI_PREFIX",
-    "__version__",
 ]
 
 AMAZON_BRAKET_QDMI_DEVICE_ID = "amazon.braket.default"

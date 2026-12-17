@@ -19,7 +19,7 @@ Amazon Braket Hybrid Jobs, pulse-level programs, and non-gate-model devices are
 not exposed by this implementation.
 
 Shared QDMI application examples live in
-[MQT Core's guides](https://mqt.readthedocs.io/projects/core/en/latest/qdmi/index.html).
+[MQT Core's guides](https://mqt.readthedocs.io/projects/core/latest/qdmi/index.html).
 Use [MQSC Orchestrator](https://github.com/munich-quantum-software/orchestrator)
 for cluster deployment and Slurm integration.
 
@@ -38,11 +38,8 @@ for cluster deployment and Slurm integration.
 - {doc}`slurm` documents Braket credentials and links to MQSC Orchestrator’s
   cluster setup.
 - {doc}`usage` describes native job execution and ProgramSets.
-<!-- rumdl-disable MD033 -->
 - {doc}`api` records the supported QDMI properties, results, and lifecycle
-  functions and links to the standalone <a href="cpp/index.html">native C++
-  API</a> generated directly by Doxygen.
-<!-- rumdl-enable MD033 -->
+  functions.
 - {doc}`development` describes offline and explicitly enabled live tests.
 
 <!-- rumdl-disable MD040 -->
@@ -69,6 +66,14 @@ api
 development
 support
 CHANGELOG
+```
+
+```{toctree}
+:maxdepth: 1
+:caption: API reference
+
+C/C++ API reference <c-cpp-api>
+Python API reference <python-api/amazon/braket/qdmi/index>
 ```
 
 <!-- rumdl-enable MD040 -->

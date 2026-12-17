@@ -123,6 +123,7 @@
 #include <memory>
 #include <mutex>
 #include <new>
+#include <numbers>
 #include <optional>
 #include <set>
 #include <span>
@@ -179,9 +180,10 @@
         if ((size) < ((prop_values)).size() * sizeof(prop_type)) {             \
           return QDMI_ERROR_INVALIDARGUMENT;                                   \
         }                                                                      \
-        memcpy(static_cast<void*>(value),                                      \
-               static_cast<const void*>(((prop_values)).data()),               \
-               ((prop_values)).size() * sizeof(prop_type));                    \
+        if (!(prop_values).empty()) {                                          \
+          memcpy(value, static_cast<const void*>((prop_values).data()),        \
+                 (prop_values).size() * sizeof(prop_type));                    \
+        }                                                                      \
       }                                                                        \
       if ((size_ret) != nullptr) {                                             \
         *(size_ret) = ((prop_values)).size() * sizeof(prop_type);              \
@@ -210,6 +212,36 @@
 // NOLINTEND(bugprone-macro-parentheses)
 
 namespace {
+auto writeCompleteSitePairs(std::span<const AMAZON_BRAKET_QDMI_Site> sites,
+                            size_t size, void* value, size_t* sizeRet)
+    -> QDMI_STATUS {
+  const auto count = sites.size();
+  constexpr auto pairBytes = 2 * sizeof(AMAZON_BRAKET_QDMI_Site);
+  if (count > 1 &&
+      count > std::numeric_limits<size_t>::max() / pairBytes / (count - 1)) {
+    return QDMI_ERROR_NOTSUPPORTED;
+  }
+  const auto bytes = count < 2 ? 0 : count * (count - 1) * pairBytes;
+  if (value != nullptr) {
+    if (size < bytes) {
+      return QDMI_ERROR_INVALIDARGUMENT;
+    }
+    auto* out = static_cast<std::byte*>(value);
+    for (auto* first : sites) {
+      for (auto* second : sites) {
+        if (first != second) {
+          const std::array pair{first, second};
+          memcpy(out, static_cast<const void*>(pair.data()), pairBytes);
+          out += pairBytes;
+        }
+      }
+    }
+  }
+  if (sizeRet != nullptr) {
+    *sizeRet = bytes;
+  }
+  return QDMI_SUCCESS;
+}
 
 constexpr std::array SUPPORTED_PROGRAM_FORMATS = {
     QDMI_PROGRAM_FORMAT_QASM3,
@@ -1003,8 +1035,7 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::fetchDeviceArchitecture(
   // Transfer Parsed Data to Cached Architecture
   architecture->programSetLimits = properties.programSetLimits;
   architecture->shotsRange = properties.shotsRange;
-  architecture->connectivity = std::move(properties.connectivity);
-  architecture->fullyConnected = properties.fullyConnected;
+  architecture->couplingMap = std::move(properties.couplingMap);
 
   architecture->sites = std::move(properties.sites);
   architecture->sitesPtr = std::move(properties.sitesPtr);
@@ -1153,15 +1184,14 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::setParameter(
     return QDMI_ERROR_BADSTATE;
   }
 
-  const bool capabilityProbe = value == nullptr && size == 0;
   const bool isSupportedParam =
       param == AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_DEVICEARN ||
       param == AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_REGION ||
       param == AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_RESERVATION_ARN;
-  if (capabilityProbe) {
+  if (value == nullptr) {
     return isSupportedParam ? QDMI_SUCCESS : QDMI_ERROR_NOTSUPPORTED;
   }
-  if (value == nullptr || size == 0) {
+  if (size == 0) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
 
@@ -1461,7 +1491,7 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::queryDeviceProperty(
   case QDMI_DEVICE_PROPERTY_OPERATIONS:
   case AMAZON_BRAKET_QDMI_DEVICE_PROPERTY_SUPPORTEDOPERATIONS:
   case QDMI_DEVICE_PROPERTY_COUPLINGMAP:
-  case QDMI_DEVICE_PROPERTY_CUSTOM2:
+  case QDMI_DEVICE_PROPERTY_ISFULLYCONNECTED:
   case QDMI_DEVICE_PROPERTY_STATUS:
   case QDMI_DEVICE_PROPERTY_QUEUELENGTH:
     break;
@@ -1486,13 +1516,11 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::queryDeviceProperty(
     queueLength = queueLength_;
   }
 
-  if (arch->fullyConnected) {
-    ADD_STRING_PROPERTY(QDMI_DEVICE_PROPERTY_CUSTOM2,
-                        "mqt.compiler-target.v1:all-to-all-homogeneous", prop,
-                        size, value, sizeRet)
-    if (prop == QDMI_DEVICE_PROPERTY_COUPLINGMAP) {
-      return QDMI_ERROR_NOTSUPPORTED;
-    }
+  ADD_SINGLE_VALUE_PROPERTY(QDMI_DEVICE_PROPERTY_ISFULLYCONNECTED, bool,
+                            !arch->couplingMap, prop, size, value, sizeRet)
+  if (arch->couplingMap) {
+    ADD_LIST_PROPERTY(QDMI_DEVICE_PROPERTY_COUPLINGMAP, AMAZON_BRAKET_QDMI_Site,
+                      *arch->couplingMap, prop, size, value, sizeRet)
   }
 
   // Session device architecture properties (from cache)
@@ -1504,8 +1532,6 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::queryDeviceProperty(
   ADD_LIST_PROPERTY(AMAZON_BRAKET_QDMI_DEVICE_PROPERTY_SUPPORTEDOPERATIONS,
                     AMAZON_BRAKET_QDMI_Operation, arch->supportedOperationsPtr,
                     prop, size, value, sizeRet)
-  ADD_LIST_PROPERTY(QDMI_DEVICE_PROPERTY_COUPLINGMAP, AMAZON_BRAKET_QDMI_Site,
-                    arch->connectivity, prop, size, value, sizeRet)
   ADD_SINGLE_VALUE_PROPERTY(QDMI_DEVICE_PROPERTY_QUBITSNUM, size_t,
                             arch->sites.size(), prop, size, value, sizeRet)
   ADD_STRING_PROPERTY(QDMI_DEVICE_PROPERTY_NAME, arch->name.c_str(), prop, size,
@@ -1595,17 +1621,18 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::queryOperationProperty(
   }
 
   if (architecture->provider == "Rigetti" && operation->name_ == "rx") {
-    constexpr auto constraints =
-        R"({"schema":"mqt.operation-parameters.v1","alternatives":[{"fixed":[-3.141592653589793]},{"fixed":[-1.5707963267948966]},{"fixed":[1.5707963267948966]},{"fixed":[3.141592653589793]}]})";
-    ADD_STRING_PROPERTY(AMAZON_BRAKET_QDMI_OPERATION_PROPERTY_MQT_PARAMETERS,
-                        constraints, prop, size, value, sizeRet)
+    constexpr auto pi = std::numbers::pi;
+    constexpr std::array domain{
+        -pi, -pi, -pi / 2, -pi / 2, pi / 2, pi / 2, pi, pi,
+    };
+    ADD_LIST_PROPERTY(QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN, double, domain,
+                      prop, size, value, sizeRet)
   }
 
   if (architecture->provider == "IonQ" && operation->name_ == "zz") {
-    constexpr auto constraints =
-        R"({"schema":"mqt.operation-parameters.v1","alternatives":[{"bounds":[[0,1.5707963267948966]]}]})";
-    ADD_STRING_PROPERTY(AMAZON_BRAKET_QDMI_OPERATION_PROPERTY_MQT_PARAMETERS,
-                        constraints, prop, size, value, sizeRet)
+    constexpr std::array domain{0.0, std::numbers::pi / 2};
+    ADD_LIST_PROPERTY(QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN, double, domain,
+                      prop, size, value, sizeRet)
   }
 
   ADD_STRING_PROPERTY(QDMI_OPERATION_PROPERTY_NAME, operation->name_.c_str(),
@@ -1620,10 +1647,24 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::queryOperationProperty(
                               *operation->numParams_, prop, size, value,
                               sizeRet)
   }
-  if (operation->numQubits_.value_or(0) > 0 &&
-      !operation->applicableSites_.empty()) {
-    ADD_LIST_PROPERTY(QDMI_OPERATION_PROPERTY_SITES, AMAZON_BRAKET_QDMI_Site,
-                      operation->applicableSites_, prop, size, value, sizeRet)
+  const auto arity = operation->numQubits_;
+  if (arity ||
+      (architecture->deviceType == Aws::Braket::Model::DeviceType::SIMULATOR &&
+       (operation->name_ == "unitary" || operation->name_ == "kraus"))) {
+    ADD_SINGLE_VALUE_PROPERTY(QDMI_OPERATION_PROPERTY_ISAPPLICABLEEVERYWHERE,
+                              bool, arity != 2 || !architecture->couplingMap,
+                              prop, size, value, sizeRet)
+  }
+  if (arity == 2 && prop == QDMI_OPERATION_PROPERTY_SITES) {
+    if (architecture->couplingMap) {
+      ADD_LIST_PROPERTY(QDMI_OPERATION_PROPERTY_SITES, AMAZON_BRAKET_QDMI_Site,
+                        *architecture->couplingMap, prop, size, value, sizeRet)
+    }
+    if (!operation->siteFidelities_.empty()) {
+      // Calibrated snapshots use the complete list to discover overrides.
+      return writeCompleteSitePairs(architecture->sitesPtr, size, value,
+                                    sizeRet);
+    }
   }
 
   if (prop == QDMI_OPERATION_PROPERTY_FIDELITY && sites != nullptr) {
@@ -1775,11 +1816,10 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::setParameter(
   if (submitting_ || status_.load() != QDMI_JOB_STATUS_CREATED) {
     return QDMI_ERROR_BADSTATE;
   }
-  const bool capabilityProbe = value == nullptr && size == 0;
-  if (capabilityProbe) {
+  if (value == nullptr) {
     return QDMI_SUCCESS;
   }
-  if (value == nullptr || size == 0) {
+  if (size == 0) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
   if (param == QDMI_DEVICE_JOB_PARAMETER_SHOTSNUM) {
@@ -1901,7 +1941,8 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::queryProperty(
     ADD_STRING_PROPERTY(QDMI_DEVICE_JOB_PROPERTY_ID, taskArn_.c_str(), prop,
                         size, value, sizeRet)
   }
-  if (prop == QDMI_DEVICE_JOB_PROPERTY_PROGRAMSNUM && programs_.empty()) {
+  if (programs_.empty() && (prop == QDMI_DEVICE_JOB_PROPERTY_PROGRAMFORMAT ||
+                            prop == QDMI_DEVICE_JOB_PROPERTY_PROGRAMSNUM)) {
     return QDMI_ERROR_BADSTATE;
   }
   ADD_SINGLE_VALUE_PROPERTY(QDMI_DEVICE_JOB_PROPERTY_PROGRAMSNUM, size_t,
@@ -1946,7 +1987,7 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::submit() -> QDMI_STATUS try {
       return QDMI_ERROR_BADSTATE;
     }
     if (programs_.empty() || session_->getDeviceArn().empty()) {
-      return QDMI_ERROR_INVALIDARGUMENT;
+      return QDMI_ERROR_BADSTATE;
     }
     localPrograms = programs_;
     submitting_ = true;
