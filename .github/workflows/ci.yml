@@ -25,7 +25,7 @@ jobs:
       additional-python-files: >-
         [".github/workflows/live-tests.yml"]
       additional-cd-files: >-
-        [".github/cpp-packaging.json", "test/install.cmake"]
+        [".github/workflows/ci.yml", ".github/workflows/cd.yml", ".github/cpp-packaging.json", "test/install.cmake", "pyproject.toml", "test/python/test_init.py", "test/python/test_main.py"]
     permissions:
       pull-requests: read
 
@@ -181,13 +181,13 @@ jobs:
   build-python:
     name: 🐍 Packaging
     needs: change-detection
-    if: fromJSON(needs.change-detection.outputs.run-python-tests) || fromJSON(needs.change-detection.outputs.run-cd)
+    if: fromJSON(needs.change-detection.outputs.run-cd)
     uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-python-packaging-cibuildwheel.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
 
   build-cpp:
     name: 📦 Package C++ binaries
     needs: [change-detection, build-python]
-    if: fromJSON(needs.change-detection.outputs.run-python-tests) || fromJSON(needs.change-detection.outputs.run-cd)
+    if: fromJSON(needs.change-detection.outputs.run-cd)
     strategy:
       fail-fast: false
       matrix:
@@ -272,8 +272,7 @@ jobs:
               && 'python-linter,' || ''
             }}
             ${{
-              !fromJSON(needs.change-detection.outputs.run-python-tests)
-              && !fromJSON(needs.change-detection.outputs.run-cd)
+              !fromJSON(needs.change-detection.outputs.run-cd)
               && 'build-python, build-cpp,' || ''
             }}
             ${{

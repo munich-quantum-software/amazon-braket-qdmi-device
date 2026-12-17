@@ -17,6 +17,19 @@
 
 include(GNUInstallDirs)
 
+if(APPLE)
+  set(BASEPOINT @loader_path)
+else()
+  set(BASEPOINT $ORIGIN)
+endif()
+set(CMAKE_INSTALL_RPATH ${BASEPOINT} ${BASEPOINT}/${CMAKE_INSTALL_LIBDIR}
+                        ${BASEPOINT}/../${CMAKE_INSTALL_LIBDIR})
+set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
+if(APPLE)
+  # Avoid invalidating code signatures by rewriting Mach-O libraries during installation.
+  set(CMAKE_BUILD_WITH_INSTALL_RPATH TRUE)
+endif()
+
 # Generate QDMI headers with the specified prefix
 generate_prefixed_qdmi_headers(${QDMI_PREFIX})
 
@@ -82,13 +95,6 @@ target_link_libraries(
   PRIVATE qdmi::qdmi_project_warnings)
 
 add_library(${QDMI_TARGET_NAME} SHARED)
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  # Repaired runtime libraries live beside the device in native archives.
-  set_property(
-    TARGET ${QDMI_TARGET_NAME}
-    APPEND
-    PROPERTY INSTALL_RPATH "$ORIGIN")
-endif()
 target_compile_features(${QDMI_TARGET_NAME} PRIVATE cxx_std_20)
 set_target_properties(
   ${QDMI_TARGET_NAME}

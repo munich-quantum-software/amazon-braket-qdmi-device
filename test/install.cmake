@@ -33,11 +33,12 @@ endfunction()
 if(NOT DEFINED installed_prefix)
   set(installed_prefix "${work}/relocated-${suffix}")
   run("${CMAKE_COMMAND}"
+      --preset
+      release
       -S
       "${source}"
       -B
       "${work}/producer"
-      -DCMAKE_BUILD_TYPE=Release
       -DBUILD_AMAZON_BRAKET_TESTS=OFF)
   run("${CMAKE_COMMAND}" --build "${work}/producer" --config Release)
   foreach(component Runtime Development)

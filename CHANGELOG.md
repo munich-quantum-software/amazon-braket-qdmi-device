@@ -12,8 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
-- 📦 Publish tested C++ archives for Linux, macOS, and Windows ([#342])
-  ([**@marcelwa**], [**@denialhaag**])
+- 📦 Ship installable C++ archives for Linux, macOS, and Windows with GitHub
+  Releases ([#342]) ([**@marcelwa**], [**@denialhaag**])
 - ✨ Report full connectivity and operation applicability through standard QDMI
   properties ([#353]) ([**@burgholzer**])
 - 🧪 Check the Braket device against the shared QDMI conformance suite ([#280])

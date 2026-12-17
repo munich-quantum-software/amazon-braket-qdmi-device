@@ -39,6 +39,21 @@ The command-line entry point reports the installed catalogue path:
 amazon-braket-qdmi --catalog_path
 ```
 
+## Prebuilt C++ device
+
+Download the archive for your operating system and CPU from the [Releases page].
+Extract `amazon-braket-qdmi-device_*.tar.gz`. When configuring your project, set
+`CMAKE_PREFIX_PATH` to the extracted `amazon-braket-qdmi-device/` directory.
+
+```cmake
+find_package(amazon-braket-qdmi-device CONFIG REQUIRED)
+target_link_libraries(my-application PRIVATE amazon-braket-qdmi-device)
+```
+
+On Windows, add the archive's `bin/` directory to `PATH` before running your
+application. Linux archives require glibc 2.28 or newer, and macOS archives
+require macOS 13.3 or newer.
+
 ## Source build
 
 Clone, configure, and build the library with:
@@ -148,15 +163,4 @@ Slurm license counts are independent of AWS quotas and authorization.
 | `USE_INSTALLED_AMAZON_BRAKET_QDMI_DEVICE` | `OFF`   | Use an installed device library when building tests           |
 | `CMAKE_PREFIX_PATH`                       | --      | Search prefix for installed dependencies                      |
 
-## Native CMake package
-
-Download the archive for your platform and its `SHA256SUMS` file from the
-[GitHub release](https://github.com/munich-quantum-software/amazon-braket-qdmi-device/releases).
-Verify the archive checksum and extract it. Set `CMAKE_PREFIX_PATH` to the
-extracted `amazon-braket-qdmi-device` directory when configuring a consumer that
-calls `find_package(amazon-braket-qdmi-device CONFIG REQUIRED)`.
-
-The platform tag in the filename identifies the operating system and
-architecture. Check the matching entry in `SHA256SUMS` with
-`sha256sum --check --ignore-missing SHA256SUMS`. On Windows, add the extracted
-`bin` directory to `PATH` when running the consumer.
+[Releases page]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/releases
