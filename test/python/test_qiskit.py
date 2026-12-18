@@ -97,10 +97,11 @@ def test_opens_catalogue_device(
         (
             "amazon.braket.sv1",
             {
+                "base_url": None,
                 "custom_parameters": {
                     SessionParameter.REGION: "eu-west-2",
                     SessionParameter.RESERVATION_ARN: "arn:reservation",
-                }
+                },
             },
         )
     ]
@@ -115,7 +116,7 @@ def test_opens_generic_device(
     assert backend_configuration == [
         (
             AMAZON_BRAKET_QDMI_DEVICE_ID,
-            {"base_url": "arn:device"},
+            {"base_url": "arn:device", "custom_parameters": None},
         )
     ]
 
@@ -262,10 +263,7 @@ def test_core_sv1_phase_transport_fixture(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr(
         "mqt.core.plugins.qiskit.backend.Context", lambda _device: SimpleNamespace(environment=environment)
     )
-    device = cast(
-        "QDMIDeviceHandle", SimpleNamespace(name=lambda: "SV1", version=lambda: "1.0", supports_seed=lambda: False)
-    )
-    backend = AmazonBraketBackend(device=device)
+    backend = AmazonBraketBackend(device=ddsim.open_device(num_qubits=4))
     assert backend.coupling_map is None
     circuit = QuantumCircuit(4, 4)
     circuit.x(3)
@@ -274,9 +272,7 @@ def test_core_sv1_phase_transport_fixture(monkeypatch: pytest.MonkeyPatch) -> No
     native = compile_program(
         circuit, target=target, options=CompilationOptions(seed=7, mapping=MappingOptions(trials=1))
     )
-    program = serialize_program(
-        native, target=TargetEnvironment(target, PayloadSpecification.from_program_format(ProgramFormat.QASM3))
-    )
+    program = serialize_program(native, target=environment)
     assert program.payload == (Path(__file__).parent / "fixtures" / "core-sv1-phase.qasm").read_text()
 
 
