@@ -1,0 +1,4 @@
+{
+  "package": "amazon-braket-qdmi-device",
+  "install-prefix": "amazon/braket/qdmi/data"
+}

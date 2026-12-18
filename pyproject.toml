@@ -177,7 +177,7 @@ cache-keys = [
 [tool.uv.sources]
 amazon-braket-qdmi = { workspace = true }
 # Use typed QDMI custom parameters until MQT Core 4.3.0 is released.
-mqt-core = { git = "https://github.com/munich-quantum-toolkit/core.git", rev = "7fc5f03c31a8cd79ebab448cc87e440c665acb21" }
+mqt-core = { git = "https://github.com/munich-quantum-toolkit/core.git", rev = "c7536b3e165f508d5e6767de047792e92f87935d" }
 
 
 [tool.cibuildwheel]
