@@ -24,6 +24,8 @@ jobs:
         [".github/workflows/live-tests.yml"]
       additional-python-files: >-
         [".github/workflows/live-tests.yml"]
+      additional-cd-files: >-
+        [".github/cpp-packaging.json", "test/install.cmake"]
     permissions:
       pull-requests: read
 
@@ -176,11 +178,28 @@ jobs:
       enable-ty: true
       enable-mypy: false
 
-  packaging:
+  build-python:
     name: 🐍 Packaging
     needs: change-detection
-    if: fromJSON(needs.change-detection.outputs.run-python-tests) || fromJSON(needs.change-detection.outputs.run-cd)
+    if: fromJSON(needs.change-detection.outputs.run-cd)
     uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-python-packaging-cibuildwheel.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
+
+  build-cpp:
+    name: 📦 Package C++ binaries
+    needs: [change-detection, build-python]
+    if: fromJSON(needs.change-detection.outputs.run-cd)
+    strategy:
+      fail-fast: false
+      matrix:
+        runs-on:
+          - ubuntu-26.04
+          - ubuntu-26.04-arm
+          - macos-26
+          - windows-2025
+          - windows-11-arm
+    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-cpp-packaging.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
+    with:
+      runs-on: ${{ matrix.runs-on }}
 
   live-tests:
     name: ☁️ Live tests
@@ -222,7 +241,8 @@ jobs:
       - python-tests
       - python-coverage
       - python-linter
-      - packaging
+      - build-python
+      - build-cpp
       - live-tests
     runs-on: ubuntu-slim
     steps:
@@ -252,9 +272,8 @@ jobs:
               && 'python-linter,' || ''
             }}
             ${{
-              !fromJSON(needs.change-detection.outputs.run-python-tests)
-              && !fromJSON(needs.change-detection.outputs.run-cd)
-              && 'packaging,' || ''
+              !fromJSON(needs.change-detection.outputs.run-cd)
+              && 'build-python, build-cpp,' || ''
             }}
             ${{
               (

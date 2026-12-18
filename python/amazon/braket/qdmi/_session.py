@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from mqt.core.qdmi import CustomJobParameter, Device
-    from mqt.core.typing import QDMIJobParameters, QDMISessionParameters
+    from mqt.core.typing import QDMISessionParameters
 
 
 AMAZON_BRAKET_QDMI_DEVICE_ID = "amazon.braket.default"
@@ -82,7 +82,9 @@ def open_device(
     )
 
 
-def job_parameters(*, output_s3_uri: str | None = None, reservation_arn: str | None = None) -> QDMIJobParameters:
+def job_parameters(
+    *, output_s3_uri: str | None = None, reservation_arn: str | None = None
+) -> dict[CustomJobParameter, str]:
     """Build per-job overrides for the S3 result URI and reservation ARN.
 
     Returns:
@@ -91,6 +93,9 @@ def job_parameters(*, output_s3_uri: str | None = None, reservation_arn: str | N
     Raises:
         TypeError: If an override is not a string.
     """
+    if output_s3_uri is None and reservation_arn is None:
+        return {}
+
     from .constants import JobParameter  # ruff: ignore[import-outside-top-level] - MQT Core is optional.
 
     parameters: dict[CustomJobParameter, str] = {}
