@@ -41,8 +41,8 @@ amazon-braket-qdmi --catalog_path
 
 ## Prebuilt C++ device
 
-Download the archive for your operating system and CPU from the [Releases page].
-Extract `amazon-braket-qdmi-device_*.tar.gz`. When configuring your project, set
+Download the archive for your operating system and CPU from the [Releases page]
+and extract `amazon-braket-qdmi-device_*.tar.gz`. To configure your project, set
 `CMAKE_PREFIX_PATH` to the extracted `amazon-braket-qdmi-device/` directory.
 
 ```cmake
