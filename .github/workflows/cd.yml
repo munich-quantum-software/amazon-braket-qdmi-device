@@ -74,7 +74,7 @@ jobs:
 
   approve-release:
     name: 🔐 Approve release
-    needs: [build-python, build-cpp]
+    needs: [build-cpp]
     runs-on: ubuntu-slim
     environment: release
     steps:
@@ -99,7 +99,7 @@ jobs:
     environment:
       name: pypi
       url: https://pypi.org/p/amazon-braket-qdmi
-    needs: [build-python, publish-github]
+    needs: [publish-github]
     permissions:
       attestations: write # Needed to attest the built artifacts
       contents: read
