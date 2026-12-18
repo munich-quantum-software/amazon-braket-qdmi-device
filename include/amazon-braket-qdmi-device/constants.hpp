@@ -44,10 +44,6 @@
 #define AMAZON_BRAKET_QDMI_DEVICE_PROPERTY_SUPPORTEDOPERATIONS                 \
   QDMI_DEVICE_PROPERTY_CUSTOM1
 
-/// Legacy device ARN selector. Use QDMI_DEVICE_SESSION_PARAMETER_BACKEND.
-#define AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_DEVICEARN                  \
-  QDMI_DEVICE_SESSION_PARAMETER_BASEURL
-
 /// `char*` (string) AWS Region.
 ///
 /// Optional parameter. If not set, the region is extracted from the

@@ -769,8 +769,6 @@ auto submitAndAwaitAcceptance(AMAZON_BRAKET_QDMI_Device_Job job) -> int {
              : result;
 }
 
-static_assert(AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_DEVICEARN ==
-              QDMI_DEVICE_SESSION_PARAMETER_BASEURL);
 static_assert(AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_REGION ==
               QDMI_DEVICE_SESSION_PARAMETER_CUSTOM2);
 static_assert(AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_RESERVATION_ARN ==
@@ -1368,7 +1366,6 @@ TEST_F(AmazonBraketQDMILocalJobTest, ReportsSupportedSessionParameters) {
             QDMI_SUCCESS);
   for (const auto parameter : {
            QDMI_DEVICE_SESSION_PARAMETER_BACKEND,
-           QDMI_DEVICE_SESSION_PARAMETER_BASEURL,
            AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_REGION,
            AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_RESERVATION_ARN,
        }) {
@@ -1377,7 +1374,7 @@ TEST_F(AmazonBraketQDMILocalJobTest, ReportsSupportedSessionParameters) {
               QDMI_SUCCESS);
   }
   EXPECT_EQ(AMAZON_BRAKET_QDMI_device_session_set_parameter(
-                uninitializedSession, QDMI_DEVICE_SESSION_PARAMETER_AUTHFILE, 0,
+                uninitializedSession, QDMI_DEVICE_SESSION_PARAMETER_BASEURL, 0,
                 nullptr),
             QDMI_ERROR_NOTSUPPORTED);
   AMAZON_BRAKET_QDMI_device_session_free(uninitializedSession);
