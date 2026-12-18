@@ -10,13 +10,13 @@ Python or MQT Core. AWS credentials and connection settings are described in
 ## Optional Python integrations
 
 The Python package provides the native library and device catalogue. Its
-`qiskit` and `pennylane` extras install MQT Core with the corresponding
-framework integration. MQT Core supplies compilation, submission orchestration,
-and result handling; the provider adapters configure the Amazon Braket
-connection.
+`qiskit`, `pennylane2` and `pennylane` extras install MQT Core with the
+corresponding framework integration. MQT Core supplies compilation, submission
+orchestration, and result handling; the provider adapters configure the Amazon
+Braket connection.
 
 ```console
-uv pip install "amazon-braket-qdmi[qiskit,pennylane]"
+uv pip install "amazon-braket-qdmi[qiskit,pennylane2]"
 ```
 
 Select just one extra when only that framework is needed. See {doc}`qiskit` and

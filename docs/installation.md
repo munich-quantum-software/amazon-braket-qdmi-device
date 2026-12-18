@@ -27,11 +27,11 @@ Install the adapter extras needed by the environment. Released wheels provide
 the native Amazon Braket device and MQT Core; neither needs a source checkout.
 
 ```console
-uv pip install "amazon-braket-qdmi[qiskit,pennylane]"
+uv pip install "amazon-braket-qdmi[qiskit,pennylane2]"
 ```
 
-Use only the `qiskit` or `pennylane` extra when the environment needs one
-application stack.
+Use only the `qiskit`, `pennylane2` or `pennylane` extra when the environment
+needs one application stack.
 
 The command-line entry point reports the installed catalogue path:
 

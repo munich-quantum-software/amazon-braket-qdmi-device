@@ -15,9 +15,17 @@ requested by the QNode.
 
 ## Install
 
+The PennyLane 2 beta requires a standard CPython 3.12–3.14 build on a
+[platform supported by MQT Core](https://mqt.readthedocs.io/projects/core/latest/qdmi/pennylane_device.html#install).
+
 ```console
-uv pip install "amazon-braket-qdmi[pennylane]"
+uv pip install "amazon-braket-qdmi[pennylane2]"
 ```
+
+For PennyLane Classic, install `amazon-braket-qdmi[pennylane]` and use
+`import pennylane as qp`. Both SDKs use the same device names. If both are
+installed, import the SDK you want before loading the device. Restart the Python
+process to switch SDKs.
 
 ## Configure a device
 
@@ -25,7 +33,7 @@ Every installed [catalogue ID](device_catalog.md) is also a PennyLane device
 name. Concrete entries supply the device ARN and Region:
 
 ```{code-cell} ipython3
-import pennylane as qp
+import pennylane2 as qp
 ```
 
 ```{code-cell} ipython3
@@ -60,13 +68,13 @@ This finite-shot QNode submits one 1000-shot SV1 task. AWS charges apply:
 ```{code-cell} ipython3
 :tags: [skip-execution]
 
-@qp.qnode(device)
+@qp.qnode(device, shots=1000)
 def circuit():
     qp.X(0)
     return qp.counts(wires=[1, 0])
 
 
-print(qp.set_shots(circuit, shots=1000)())  # {"01": 1000}
+print(circuit())  # {"01": 1000}
 ```
 
 ## Supported scope
