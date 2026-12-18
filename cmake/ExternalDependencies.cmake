@@ -39,7 +39,7 @@ endif()
 # cmake-format: off
 set(QDMI_MINIMUM_VERSION 1.4.1 CACHE STRING "Minimum QDMI version")
 # QDMI source revision.
-set(QDMI_REV "fbcea616c50a2037aa22165fdb526d9d74863821"
+set(QDMI_REV "83c42478fa8fbc2958a17c60751e0bf21fc01c6e"
     CACHE STRING "QDMI identifier (tag, branch or commit hash)")
 set(QDMI_REPO_OWNER "Munich-Quantum-Software-Stack"
     CACHE STRING "QDMI repository owner (change when using a fork)")
@@ -56,7 +56,7 @@ set(BUILD_SHARED_LIBS_PREV ${BUILD_SHARED_LIBS})
 if(NOT USE_INSTALLED_AMAZON_BRAKET_QDMI_DEVICE)
   # renovate: datasource=github-releases depName=aws/aws-sdk-cpp
   set(AWSSDK_VERSION
-      1.11.939
+      1.11.946
       CACHE STRING "AWS SDK version")
   set(BUILD_TESTING
       OFF
