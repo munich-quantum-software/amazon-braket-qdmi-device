@@ -12,6 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
+- 📦 Ship installable C++ archives for Linux, macOS, and Windows with GitHub
+  Releases ([#342]) ([**@marcelwa**], [**@denialhaag**])
 - ✨ Report full connectivity and operation applicability through standard QDMI
   properties ([#353]) ([**@burgholzer**])
 - 🧪 Check the Braket device against the shared QDMI conformance suite ([#280])
@@ -326,6 +328,7 @@ _This is the initial release of the `amazon-braket-qdmi-device` project._
 [#353]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/353
 [#347]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/347
 [#344]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/344
+[#342]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/342
 [#338]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/338
 [#336]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/336
 [#330]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/330

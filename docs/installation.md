@@ -39,6 +39,21 @@ The command-line entry point reports the installed catalogue path:
 amazon-braket-qdmi --catalog_path
 ```
 
+## Prebuilt C++ device
+
+Download the archive for your operating system and CPU from the [Releases page]
+and extract `amazon-braket-qdmi-device_*.tar.gz`. To configure your project, set
+`CMAKE_PREFIX_PATH` to the extracted `amazon-braket-qdmi-device/` directory.
+
+```cmake
+find_package(amazon-braket-qdmi-device CONFIG REQUIRED)
+target_link_libraries(my-application PRIVATE amazon-braket-qdmi-device)
+```
+
+On Windows, add the archive's `bin/` directory to `PATH` before running your
+application. Linux archives require glibc 2.28 or newer, and macOS archives
+require macOS 13.3 or newer.
+
 ## Source build
 
 Clone, configure, and build the library with:
@@ -147,3 +162,5 @@ Slurm license counts are independent of AWS quotas and authorization.
 | `BUILD_AMAZON_BRAKET_LIVE_TESTS`          | `OFF`   | Register tests that access AWS and may submit paid tasks      |
 | `USE_INSTALLED_AMAZON_BRAKET_QDMI_DEVICE` | `OFF`   | Use an installed device library when building tests           |
 | `CMAKE_PREFIX_PATH`                       | --      | Search prefix for installed dependencies                      |
+
+[Releases page]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/releases
