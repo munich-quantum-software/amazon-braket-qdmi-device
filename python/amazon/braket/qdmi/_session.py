@@ -23,38 +23,9 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from mqt.core.qdmi import CustomJobParameter, Device
-    from mqt.core.typing import QDMISessionParameters
 
 
 AMAZON_BRAKET_QDMI_DEVICE_ID = "amazon.braket.default"
-
-
-def session_parameters(
-    *,
-    device_arn: str | None = None,
-    region: str | None = None,
-    reservation_arn: str | None = None,
-) -> QDMISessionParameters:
-    """Translate explicit connection overrides to native QDMI parameters.
-
-    Returns:
-        Parameters that leave omitted settings to the native device.
-    """
-    parameters: QDMISessionParameters = {}
-    if device_arn is not None:
-        parameters["backend"] = device_arn
-    if region is None and reservation_arn is None:
-        return parameters
-
-    from .constants import SessionParameter  # ruff: ignore[import-outside-top-level] - MQT Core is optional.
-
-    custom = {}
-    if region is not None:
-        custom[SessionParameter.REGION] = region
-    if reservation_arn is not None:
-        custom[SessionParameter.RESERVATION_ARN] = reservation_arn
-    parameters["custom_parameters"] = custom
-    return parameters
 
 
 def open_device(
@@ -77,9 +48,15 @@ def open_device(
     if device_id == AMAZON_BRAKET_QDMI_DEVICE_ID and not device_arn:
         msg = "The generic Amazon Braket device requires a non-empty device_arn."
         raise ValueError(msg)
-    return builtin_driver.open_device(
-        device_id, **session_parameters(device_arn=device_arn, region=region, reservation_arn=reservation_arn)
-    )
+
+    from .constants import SessionParameter  # ruff: ignore[import-outside-top-level] - MQT Core is optional.
+
+    custom = {}
+    if region is not None:
+        custom[SessionParameter.REGION] = region
+    if reservation_arn is not None:
+        custom[SessionParameter.RESERVATION_ARN] = reservation_arn
+    return builtin_driver.open_device(device_id, backend=device_arn, custom_parameters=custom or None)
 
 
 def job_parameters(*, output_s3_uri: str | None = None) -> dict[CustomJobParameter, str]:

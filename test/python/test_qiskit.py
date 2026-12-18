@@ -97,10 +97,11 @@ def test_opens_catalogue_device(
         (
             "amazon.braket.sv1",
             {
+                "backend": None,
                 "custom_parameters": {
                     SessionParameter.REGION: "eu-west-2",
                     SessionParameter.RESERVATION_ARN: "arn:reservation",
-                }
+                },
             },
         )
     ]
@@ -115,7 +116,7 @@ def test_opens_generic_device(
     assert backend_configuration == [
         (
             AMAZON_BRAKET_QDMI_DEVICE_ID,
-            {"backend": "arn:device"},
+            {"backend": "arn:device", "custom_parameters": None},
         )
     ]
 
