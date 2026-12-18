@@ -1177,7 +1177,6 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::setParameter(
   std::string* destination = nullptr;
   switch (param) {
   case QDMI_DEVICE_SESSION_PARAMETER_BACKEND:
-  case QDMI_DEVICE_SESSION_PARAMETER_BASEURL:
     destination = &deviceArn_;
     break;
   case AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_REGION:

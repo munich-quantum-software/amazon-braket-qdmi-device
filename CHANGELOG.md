@@ -12,8 +12,6 @@ releases may include breaking changes.
 
 ### Added
 
-- ✨ Select an Amazon Braket device ARN through the standard QDMI backend
-  parameter ([#356]) ([**@marcelwa**])
 - ✨ Expose typed Amazon Braket QDMI aliases, `open_device` and
   `job_parameters`. Set S3 and reservation overrides per Qiskit job ([#355])
   ([**@marcelwa**])
@@ -28,6 +26,8 @@ releases may include breaking changes.
 
 ### Changed
 
+- 💥 Replace the Braket device ARN selector (`BASEURL`) with the standard QDMI
+  `BACKEND` session parameter ([#356]) ([**@marcelwa**], [**@burgholzer**])
 - ⬆️ Require MQT Core 4.3 or later for the Qiskit and PennyLane adapters
   ([#347]) ([**@burgholzer**])
 - 💥 Replace operation `CUSTOM2` with `QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN`
