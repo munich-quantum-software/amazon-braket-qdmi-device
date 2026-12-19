@@ -17,7 +17,7 @@
 
 """End-to-end checks for sampled MaxCut QAOA through QDMI."""
 
-# ruff: file-ignore[missing-return-type-private-function]
+# ruff: file-ignore[missing-return-annotation-for-private-function]
 
 from __future__ import annotations
 
