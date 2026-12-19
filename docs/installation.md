@@ -23,15 +23,8 @@ configuration, and the installed device catalogue:
 uv pip install amazon-braket-qdmi
 ```
 
-Install the adapter extras needed by the environment. Released wheels provide
-the native Amazon Braket device and MQT Core; neither needs a source checkout.
-
-```console
-uv pip install "amazon-braket-qdmi[qiskit,pennylane2]"
-```
-
-Use only the `qiskit`, `pennylane2` or `pennylane` extra when the environment
-needs one application stack.
+[Choose your SDK](index.md#choose-your-sdk) for the installation commands for
+Qiskit, PennyLane, and CUDA-Q.
 
 The command-line entry point reports the installed catalogue path:
 
@@ -131,9 +124,9 @@ statically into the executable. A dynamically linked Driver searches beside its
 own shared library. In that case, place the generated manifest there or register
 the definition explicitly.
 
-Python discovers the installed catalogue automatically. Each definition contains
-the device ARN and AWS Region; the AWS SDK resolves credentials when MQT Core
-opens the device.
+Python discovers the installed catalogue automatically. Each named simulator or
+QPU supplies the device ARN and AWS Region. The AWS SDK resolves credentials
+when MQT Core opens the device.
 
 ```{code-cell} ipython3
 from mqt.core.qdmi import builtin_driver as qdmi_driver
