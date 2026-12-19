@@ -56,7 +56,7 @@ def open_device(
         custom[SessionParameter.REGION] = region
     if reservation_arn is not None:
         custom[SessionParameter.RESERVATION_ARN] = reservation_arn
-    return builtin_driver.open_device(device_id, base_url=device_arn, custom_parameters=custom or None)
+    return builtin_driver.open_device(device_id, backend=device_arn, custom_parameters=custom or None)
 
 
 def job_parameters(

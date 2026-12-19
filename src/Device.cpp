@@ -192,23 +192,6 @@
     }                                                                          \
   }
 
-// Assigns a null-terminated string parameter.
-// Validates that value has exactly one terminating null byte at size - 1, then
-// assigns. Use as the body of a case label or an if block.
-#define SET_STRING(size, value, member)                                        \
-  {                                                                            \
-    const auto* str_ = static_cast<const char*>((value));                      \
-    if (str_ == nullptr || (size) == 0 || str_[(size) - 1] != '\0' ||          \
-        memchr(str_, '\0', (size) - 1) != nullptr) {                           \
-      return QDMI_ERROR_INVALIDARGUMENT;                                       \
-    }                                                                          \
-    (member) = str_;                                                           \
-    return QDMI_SUCCESS;                                                       \
-  }
-
-#define SET_STRING_IF(param_name, param, size, value, member)                  \
-  if ((param) == (param_name))                                                 \
-  SET_STRING(size, value, member)
 // NOLINTEND(bugprone-macro-parentheses)
 
 namespace {
@@ -801,6 +784,10 @@ auto mapS3ServiceError(const Aws::S3::S3Error& error,
   }
 }
 
+auto isValidString(const char* text, const size_t size) -> bool {
+  return size != 0 && std::memchr(text, '\0', size) == text + size - 1;
+}
+
 auto parseS3Uri(const std::string_view uri, std::string& bucket,
                 std::string& prefix) -> bool {
   constexpr std::string_view scheme = "s3://";
@@ -1071,7 +1058,7 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::fetchDeviceArchitecture(
  * 3. Transitioning the session to INITIALIZED state
  *
  * Configuration:
- * - AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_DEVICEARN
+ * - QDMI_DEVICE_SESSION_PARAMETER_BACKEND
  * - Credentials are resolved by the AWS SDK default credential provider chain.
  * - AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_REGION (defaults to the value
  *   from the ARN or us-east-1)
@@ -1106,7 +1093,7 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::init() -> QDMI_STATUS try {
   if (deviceArn_.empty()) {
     std::cerr << "ERROR: Device ARN not configured. Set via:\n";
     std::cerr << "  AMAZON_BRAKET_QDMI_device_session_set_parameter() with "
-                 "AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_DEVICEARN\n";
+                 "QDMI_DEVICE_SESSION_PARAMETER_BACKEND\n";
     return QDMI_ERROR_INVALIDARGUMENT;
   }
 
@@ -1184,34 +1171,31 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::setParameter(
     return QDMI_ERROR_BADSTATE;
   }
 
-  const bool isSupportedParam =
-      param == AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_DEVICEARN ||
-      param == AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_REGION ||
-      param == AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_RESERVATION_ARN;
-  if (value == nullptr) {
-    return isSupportedParam ? QDMI_SUCCESS : QDMI_ERROR_NOTSUPPORTED;
-  }
-  if (size == 0) {
+  if (value != nullptr && size == 0) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
-
-  // Handle Amazon Braket parameters
+  std::string* destination = nullptr;
   switch (param) {
-  case AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_DEVICEARN: // Device ARN
-    SET_STRING(size, value, deviceArn_)
-  case AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_REGION: // AWS Region
-    SET_STRING(size, value, region_)
-  case AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_RESERVATION_ARN:
-    SET_STRING(size, value, reservationArn_)
-  case QDMI_DEVICE_SESSION_PARAMETER_AUTHFILE:
-  case QDMI_DEVICE_SESSION_PARAMETER_USERNAME:
-  case QDMI_DEVICE_SESSION_PARAMETER_PASSWORD:
-  case QDMI_DEVICE_SESSION_PARAMETER_TOKEN:
-    return QDMI_ERROR_NOTSUPPORTED;
-  default:
+  case QDMI_DEVICE_SESSION_PARAMETER_BACKEND:
+    destination = &deviceArn_;
     break;
+  case AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_REGION:
+    destination = &region_;
+    break;
+  case AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_RESERVATION_ARN:
+    destination = &reservationArn_;
+    break;
+  default:
+    return QDMI_ERROR_NOTSUPPORTED;
   }
-  return QDMI_ERROR_NOTSUPPORTED;
+  if (value != nullptr) {
+    const auto* text = static_cast<const char*>(value);
+    if (!isValidString(text, size)) {
+      return QDMI_ERROR_INVALIDARGUMENT;
+    }
+    destination->assign(text, size - 1);
+  }
+  return QDMI_SUCCESS;
 } catch (...) {
   return statusFromCurrentException();
 }
@@ -1837,26 +1821,22 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::setParameter(
     shots_ = shots;
     return QDMI_SUCCESS;
   }
+  const auto* text = static_cast<const char*>(value);
+  if (!isValidString(text, size)) {
+    return QDMI_ERROR_INVALIDARGUMENT;
+  }
+  const std::string_view parameter{text, size - 1};
   if (param == AMAZON_BRAKET_QDMI_DEVICE_JOB_PARAMETER_OUTPUTS3URI) {
-    const auto* uriValue = static_cast<const char*>(value);
-    if (uriValue[size - 1] != '\0' ||
-        memchr(uriValue, '\0', size - 1) != nullptr) {
-      return QDMI_ERROR_INVALIDARGUMENT;
-    }
-    const std::string uri{uriValue};
     std::string bucket;
     std::string prefix;
-    if (!parseS3Uri(uri, bucket, prefix)) {
+    if (!parseS3Uri(parameter, bucket, prefix)) {
       return QDMI_ERROR_INVALIDARGUMENT;
     }
-    jobS3Uri_ = uri;
-    return QDMI_SUCCESS;
+    jobS3Uri_ = parameter;
+  } else {
+    reservationArn_ = parameter;
   }
-  // Braket reservation ARN (optional, routes the task into a reserved window)
-  SET_STRING_IF(AMAZON_BRAKET_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ARN, param,
-                size, value, reservationArn_)
-
-  return QDMI_ERROR_NOTSUPPORTED;
+  return QDMI_SUCCESS;
 } catch (...) {
   return statusFromCurrentException();
 }
@@ -2847,7 +2827,7 @@ void AMAZON_BRAKET_QDMI_device_session_free(
  * must be set BEFORE calling AMAZON_BRAKET_QDMI_device_session_init().
  *
  * Required Parameters:
- * - AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_DEVICEARN: Device ARN (string)
+ * - QDMI_DEVICE_SESSION_PARAMETER_BACKEND: Device ARN (string)
  *   **REQUIRED**
  *   Format: `arn:aws:braket:{region}::device/{type}/{provider}/{device-name}`
  *   Example: "arn:aws:braket:::device/quantum-simulator/amazon/<sim-name>"

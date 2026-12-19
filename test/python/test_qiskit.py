@@ -97,7 +97,7 @@ def test_opens_catalogue_device(
         (
             "amazon.braket.sv1",
             {
-                "base_url": None,
+                "backend": None,
                 "custom_parameters": {
                     SessionParameter.REGION: "eu-west-2",
                     SessionParameter.RESERVATION_ARN: "arn:reservation",
@@ -116,7 +116,7 @@ def test_opens_generic_device(
     assert backend_configuration == [
         (
             AMAZON_BRAKET_QDMI_DEVICE_ID,
-            {"base_url": "arn:device", "custom_parameters": None},
+            {"backend": "arn:device", "custom_parameters": None},
         )
     ]
 
@@ -129,7 +129,7 @@ def test_empty_catalogue_overrides(
     assert backend_configuration == [
         (
             "amazon.braket.sv1",
-            {"base_url": "", "custom_parameters": {SessionParameter.REGION: "", SessionParameter.RESERVATION_ARN: ""}},
+            {"backend": "", "custom_parameters": {SessionParameter.REGION: "", SessionParameter.RESERVATION_ARN: ""}},
         )
     ]
 

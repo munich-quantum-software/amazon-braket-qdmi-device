@@ -26,6 +26,8 @@ releases may include breaking changes.
 
 ### Changed
 
+- 💥 Replace the Braket device ARN selector (`BASEURL`) with the standard QDMI
+  `BACKEND` session parameter ([#356]) ([**@marcelwa**], [**@burgholzer**])
 - ⬆️ Require MQT Core 4.3 or later for the Qiskit and PennyLane adapters
   ([#347]) ([**@burgholzer**])
 - 💥 Replace operation `CUSTOM2` with `QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN`
@@ -328,6 +330,7 @@ _This is the initial release of the `amazon-braket-qdmi-device` project._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#356]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/356
 [#355]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/355
 [#353]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/353
 [#347]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/347

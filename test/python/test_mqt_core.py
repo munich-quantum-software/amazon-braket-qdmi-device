@@ -34,6 +34,6 @@ def test_installed_manifest_discovery() -> None:
     assert len({device["id"] for device in devices}) == len(devices)
     sv1 = next(device for device in devices if device["id"] == "amazon.braket.sv1")
     assert sv1["session"] == {
-        "base-url": "arn:aws:braket:::device/quantum-simulator/amazon/sv1",
+        "backend": "arn:aws:braket:::device/quantum-simulator/amazon/sv1",
         "custom2": "us-east-1",
     }

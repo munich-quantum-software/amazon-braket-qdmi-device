@@ -98,7 +98,7 @@ def test_configures_explicit_qdmi_parameters(
         (
             AMAZON_BRAKET_QDMI_DEVICE_ID,
             {
-                "base_url": "arn:aws:braket:::device/quantum-simulator/amazon/sv1",
+                "backend": "arn:aws:braket:::device/quantum-simulator/amazon/sv1",
                 "custom_parameters": {
                     SessionParameter.REGION: "eu-west-2",
                     SessionParameter.RESERVATION_ARN: "arn:aws:braket:reservation/test",
@@ -121,7 +121,7 @@ def test_uses_native_configuration_fallbacks(
     device = AmazonBraketDevice("arn:device", wires=2, region=optional_override, reservation_arn=optional_override)
 
     assert device_configuration == [
-        (AMAZON_BRAKET_QDMI_DEVICE_ID, {"base_url": "arn:device", "custom_parameters": None}, {})
+        (AMAZON_BRAKET_QDMI_DEVICE_ID, {"backend": "arn:device", "custom_parameters": None}, {})
     ]
     assert device.s3_destination_folder is None
 
@@ -207,7 +207,7 @@ def test_catalogue_pennylane_entry_points(
 
     assert isinstance(device, device_type)
     assert device.device_arn is None
-    assert device_configuration == [(device_id, {"base_url": None, "custom_parameters": None}, {})]
+    assert device_configuration == [(device_id, {"backend": None, "custom_parameters": None}, {})]
 
 
 def test_overrides_catalogue_configuration(
@@ -227,7 +227,7 @@ def test_overrides_catalogue_configuration(
         (
             "amazon.braket.sv1",
             {
-                "base_url": "arn:override",
+                "backend": "arn:override",
                 "custom_parameters": {
                     SessionParameter.REGION: "eu-west-2",
                     SessionParameter.RESERVATION_ARN: "arn:reservation",
@@ -244,7 +244,7 @@ def test_samples_with_qnode_shots(monkeypatch: pytest.MonkeyPatch) -> None:
     opened = Mock(return_value=simulator)
     monkeypatch.setattr("mqt.core.qdmi.builtin_driver.open_device", opened)
     device = AmazonBraketSV1Device(wires=["left", "right"])
-    opened.assert_called_once_with("amazon.braket.sv1", base_url=None, custom_parameters=None)
+    opened.assert_called_once_with("amazon.braket.sv1", backend=None, custom_parameters=None)
     assert device.device_id == simulator.id
 
     @qp.qnode(device, shots=5)

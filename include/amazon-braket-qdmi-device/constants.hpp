@@ -44,14 +44,6 @@
 #define AMAZON_BRAKET_QDMI_DEVICE_PROPERTY_SUPPORTEDOPERATIONS                 \
   QDMI_DEVICE_PROPERTY_CUSTOM1
 
-/// `char*` (string) Amazon Braket device ARN.
-///
-/// Required parameter. This service-specific name aliases the standard
-/// QDMI base URL parameter, which carries the device ARN for this
-/// implementation.
-#define AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_DEVICEARN                  \
-  QDMI_DEVICE_SESSION_PARAMETER_BASEURL
-
 /// `char*` (string) AWS Region.
 ///
 /// Optional parameter. If not set, the region is extracted from the

@@ -110,8 +110,7 @@ TEST(AmazonBraketQDMILiveTest, OpensInstalledCatalog) {
     ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_alloc(&session), QDMI_SUCCESS)
         << entry.id;
     ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_set_parameter(
-                  session,
-                  AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_DEVICEARN,
+                  session, QDMI_DEVICE_SESSION_PARAMETER_BACKEND,
                   entry.arn.size() + 1, entry.arn.data()),
               QDMI_SUCCESS)
         << entry.id;
@@ -149,8 +148,8 @@ TEST(AmazonBraketQDMILiveTest, UsesAutomaticDefaultS3Destination) {
   constexpr std::string_view arn =
       "arn:aws:braket:::device/quantum-simulator/amazon/sv1";
   ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_set_parameter(
-                session, AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_DEVICEARN,
-                arn.size() + 1, arn.data()),
+                session, QDMI_DEVICE_SESSION_PARAMETER_BACKEND, arn.size() + 1,
+                arn.data()),
             QDMI_SUCCESS);
   ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_init(session), QDMI_SUCCESS);
   ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_create_device_job(session, &job),

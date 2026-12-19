@@ -14,7 +14,7 @@
         "prefix": "AMAZON_BRAKET",
         "enabled": true,
         "session": {
-          "base-url": "arn:aws:braket:eu-north-1::device/qpu/aqt/Ibex-Q1",
+          "backend": "arn:aws:braket:eu-north-1::device/qpu/aqt/Ibex-Q1",
           "custom2": "eu-north-1"
         }
       },
@@ -24,7 +24,7 @@
         "prefix": "AMAZON_BRAKET",
         "enabled": true,
         "session": {
-          "base-url": "arn:aws:braket:us-east-1::device/qpu/ionq/Forte-1",
+          "backend": "arn:aws:braket:us-east-1::device/qpu/ionq/Forte-1",
           "custom2": "us-east-1"
         }
       },
@@ -34,7 +34,7 @@
         "prefix": "AMAZON_BRAKET",
         "enabled": true,
         "session": {
-          "base-url": "arn:aws:braket:us-east-1::device/qpu/ionq/Forte-Enterprise-1",
+          "backend": "arn:aws:braket:us-east-1::device/qpu/ionq/Forte-Enterprise-1",
           "custom2": "us-east-1"
         }
       },
@@ -44,7 +44,7 @@
         "prefix": "AMAZON_BRAKET",
         "enabled": true,
         "session": {
-          "base-url": "arn:aws:braket:eu-north-1::device/qpu/iqm/Garnet",
+          "backend": "arn:aws:braket:eu-north-1::device/qpu/iqm/Garnet",
           "custom2": "eu-north-1"
         }
       },
@@ -54,7 +54,7 @@
         "prefix": "AMAZON_BRAKET",
         "enabled": true,
         "session": {
-          "base-url": "arn:aws:braket:eu-north-1::device/qpu/iqm/Emerald",
+          "backend": "arn:aws:braket:eu-north-1::device/qpu/iqm/Emerald",
           "custom2": "eu-north-1"
         }
       },
@@ -64,7 +64,7 @@
         "prefix": "AMAZON_BRAKET",
         "enabled": true,
         "session": {
-          "base-url": "arn:aws:braket:us-west-1::device/qpu/rigetti/Ankaa-3",
+          "backend": "arn:aws:braket:us-west-1::device/qpu/rigetti/Ankaa-3",
           "custom2": "us-west-1"
         }
       },
@@ -74,7 +74,7 @@
         "prefix": "AMAZON_BRAKET",
         "enabled": true,
         "session": {
-          "base-url": "arn:aws:braket:us-west-1::device/qpu/rigetti/Cepheus-1-108Q",
+          "backend": "arn:aws:braket:us-west-1::device/qpu/rigetti/Cepheus-1-108Q",
           "custom2": "us-west-1"
         }
       },
@@ -84,7 +84,7 @@
         "prefix": "AMAZON_BRAKET",
         "enabled": true,
         "session": {
-          "base-url": "arn:aws:braket:::device/quantum-simulator/amazon/sv1",
+          "backend": "arn:aws:braket:::device/quantum-simulator/amazon/sv1",
           "custom2": "us-east-1"
         }
       },
@@ -94,7 +94,7 @@
         "prefix": "AMAZON_BRAKET",
         "enabled": true,
         "session": {
-          "base-url": "arn:aws:braket:::device/quantum-simulator/amazon/dm1",
+          "backend": "arn:aws:braket:::device/quantum-simulator/amazon/dm1",
           "custom2": "us-east-1"
         }
       }
