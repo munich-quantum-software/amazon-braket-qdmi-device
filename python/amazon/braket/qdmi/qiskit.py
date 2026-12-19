@@ -23,15 +23,16 @@ from typing import TYPE_CHECKING
 
 try:
     from mqt.core.plugins.qiskit.backend import QDMIBackend
-    from mqt.core.qdmi.builtin_driver import open_device
 except ImportError as error:
     msg = "Install 'amazon-braket-qdmi[qiskit]' to use the Qiskit backend."
     raise ImportError(msg) from error
 
-from . import AMAZON_BRAKET_QDMI_DEVICE_ID
-from ._session import session_parameters
+from . import AMAZON_BRAKET_QDMI_DEVICE_ID, job_parameters, open_device
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+    from typing import ClassVar
+
     from mqt.core.qdmi import Device as QDMIDeviceHandle
 
 __all__ = ["AmazonBraketBackend"]
@@ -49,8 +50,13 @@ class AmazonBraketBackend(QDMIBackend):
         device: An already-open Amazon Braket QDMI device.
         device_arn: Optional ARN override. The generic device requires an ARN.
         region: Optional AWS Region override.
-        reservation_arn: Optional Amazon Braket reservation ARN.
+        reservation_arn: Session reservation ARN. Override it per job with
+            ``run(reservation_arn=...)``.
+        output_s3_uri: Default S3 destination for job results.
     """
+
+    _job_options: ClassVar[Mapping[str, object]] = {"output_s3_uri": None, "reservation_arn": None}
+    _job_parameters = staticmethod(job_parameters)
 
     def __init__(
         self,
@@ -60,26 +66,19 @@ class AmazonBraketBackend(QDMIBackend):
         device_arn: str | None = None,
         region: str | None = None,
         reservation_arn: str | None = None,
+        output_s3_uri: str | None = None,
     ) -> None:
         """Open the selected Amazon Braket device and adapt it for Qiskit.
 
         Raises:
             ValueError: If the generic device has no ARN.
         """
-        if device is not None:
-            if device_id is not None or any((device_arn, region, reservation_arn)):
-                msg = "An already-open device cannot be combined with a device ID or session overrides."
-                raise ValueError(msg)
-            super().__init__(device=device)
-            return
-
-        resolved_device_id = device_id or AMAZON_BRAKET_QDMI_DEVICE_ID
-        if resolved_device_id == AMAZON_BRAKET_QDMI_DEVICE_ID and not device_arn:
-            msg = "The generic Amazon Braket device requires a non-empty device_arn."
+        if device is None:
+            device_id = device_id or AMAZON_BRAKET_QDMI_DEVICE_ID
+            device = open_device(device_id, device_arn=device_arn, region=region, reservation_arn=reservation_arn)
+        elif any(value is not None for value in (device_id, device_arn, region, reservation_arn)):
+            msg = "An already-open device cannot be combined with a device ID or session overrides."
             raise ValueError(msg)
-
-        device = open_device(
-            resolved_device_id,
-            **session_parameters(device_arn=device_arn, region=region, reservation_arn=reservation_arn),
-        )
-        super().__init__(device=device, device_id=resolved_device_id)
+        super().__init__(device=device, device_id=device_id)
+        if output_s3_uri is not None:
+            self.set_options(output_s3_uri=output_s3_uri)

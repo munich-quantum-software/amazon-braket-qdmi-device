@@ -12,6 +12,9 @@ releases may include breaking changes.
 
 ### Added
 
+- ✨ Expose typed Amazon Braket QDMI aliases, `open_device` and
+  `job_parameters`. Set S3 and reservation overrides per Qiskit job ([#355])
+  ([**@marcelwa**])
 - 📦 Ship installable C++ archives for Linux, macOS, and Windows with GitHub
   Releases ([#342]) ([**@marcelwa**], [**@denialhaag**])
 - ✨ Report full connectivity and operation applicability through standard QDMI
@@ -325,6 +328,7 @@ _This is the initial release of the `amazon-braket-qdmi-device` project._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#355]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/355
 [#353]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/353
 [#347]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/347
 [#344]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/344

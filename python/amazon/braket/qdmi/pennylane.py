@@ -26,13 +26,11 @@ from typing import TYPE_CHECKING, ClassVar
 from mqt.core.plugins.pennylane import PennyLaneConfigurationError
 from mqt.core.plugins.pennylane.device import QDMIDevice
 
-from . import AMAZON_BRAKET_QDMI_DEVICE_ID
-from ._session import session_parameters
+from . import AMAZON_BRAKET_QDMI_DEVICE_ID, job_parameters, open_device
 
 if TYPE_CHECKING:
     from collections.abc import Hashable, Sequence
 
-    from mqt.core.typing import QDMIJobParameters
 
 __all__ = [
     "AmazonBraketAqtIbexQ1Device",
@@ -103,24 +101,25 @@ class AmazonBraketDevice(QDMIDevice):
         Raises:
             PennyLaneConfigurationError: If the device ARN or S3 destination is invalid.
         """
-        requires_device_arn = self.qdmi_device_id == AMAZON_BRAKET_QDMI_DEVICE_ID
-        if not device_arn and (requires_device_arn or device_arn is not None):
+        if device_arn is not None and not device_arn:
             msg = "Amazon Braket execution requires a non-empty device_arn."
             raise PennyLaneConfigurationError(msg)
 
         s3_uri = _s3_destination_uri(s3_destination_folder)
-        job_parameters: QDMIJobParameters = {} if s3_uri is None else {"custom1": s3_uri}
+        try:
+            parameters = job_parameters(output_s3_uri=s3_uri)
+            device = open_device(
+                self.qdmi_device_id,
+                device_arn=device_arn,
+                region=region or None,
+                reservation_arn=reservation_arn or None,
+            )
+        except (IndexError, RuntimeError, TypeError, ValueError) as error:
+            raise PennyLaneConfigurationError(str(error)) from error
 
         self._device_arn = device_arn
         self._s3_destination_folder = s3_destination_folder
-        super().__init__(
-            self.qdmi_device_id,
-            wires=wires,
-            session_parameters=session_parameters(
-                device_arn=device_arn, region=region or None, reservation_arn=reservation_arn or None
-            ),
-            job_parameters=job_parameters,
-        )
+        super().__init__(device=device, wires=wires, job_parameters=parameters)
 
     @property
     def device_arn(self) -> str | None:
