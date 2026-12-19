@@ -19,15 +19,16 @@
 
 from __future__ import annotations
 
+from importlib.util import find_spec
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
 
-try:
+if TYPE_CHECKING or find_spec("pennylane2") is not None:
+    import pennylane2 as qp
+else:
     import pennylane as qp
-except ImportError:
-    pytest.skip("Install the PennyLane extra to run these tests.", allow_module_level=True)
 
 from mqt.core import ddsim
 from mqt.core.plugins.pennylane import PennyLaneConfigurationError, QDMIDevice
@@ -243,7 +244,7 @@ def test_samples_with_qnode_shots(monkeypatch: pytest.MonkeyPatch) -> None:
     simulator = ddsim.open_device(num_qubits=2)
     opened = Mock(return_value=simulator)
     monkeypatch.setattr("mqt.core.qdmi.builtin_driver.open_device", opened)
-    device = AmazonBraketSV1Device(wires=["left", "right"])
+    device = qp.device("amazon.braket.sv1", wires=["left", "right"])
     opened.assert_called_once_with("amazon.braket.sv1", backend=None, custom_parameters=None)
     assert device.device_id == simulator.id
 

@@ -23,8 +23,8 @@ import re
 import unicodedata
 from typing import TYPE_CHECKING, ClassVar
 
-from mqt.core.plugins.pennylane import PennyLaneConfigurationError
 from mqt.core.plugins.pennylane.device import QDMIDevice
+from mqt.core.plugins.pennylane.exceptions import PennyLaneConfigurationError
 
 from . import AMAZON_BRAKET_QDMI_DEVICE_ID, job_parameters, open_device
 

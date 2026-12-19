@@ -75,7 +75,7 @@ Administrators install the [Python package](installation.md) and adapters in the
 workload environment available on login and quantum access nodes:
 
 ```bash
-uv pip install 'amazon-braket-qdmi[qiskit,pennylane]'
+uv pip install 'amazon-braket-qdmi[qiskit,pennylane2]'
 ```
 
 The Python package advertises its installed device catalogue to MQT Core. Native

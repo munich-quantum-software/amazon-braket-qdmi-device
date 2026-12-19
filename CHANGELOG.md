@@ -12,6 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
+- ✨ Support PennyLane 2 alongside PennyLane Classic ([#368])
+  ([**@burgholzer**])
 - ✨ Use the standard QDMI job reservation ID to select and inspect Braket
   reservations ([#365]) ([**@burgholzer**])
 - ✨ Expose typed Amazon Braket QDMI aliases, `open_device` and
@@ -331,6 +333,7 @@ _This is the initial release of the `amazon-braket-qdmi-device` project._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#368]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/368
 [#365]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/365
 [#356]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/356
 [#355]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/355

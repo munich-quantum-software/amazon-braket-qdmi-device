@@ -23,20 +23,32 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
+from importlib.util import find_spec
+from typing import TYPE_CHECKING, cast
 
+import numpy as np
 import pytest
 
-try:
-    import pennylane as qp
-except ImportError:
-    pytest.skip("Install the PennyLane extra to run these tests.", allow_module_level=True)
+if TYPE_CHECKING or find_spec("pennylane2") is not None:
+    import pennylane2 as qp
 
-import networkx as nx
-import numpy as np
+    INTERFACE = "jax"
+else:
+    import pennylane as qp
+
+    INTERFACE = "autograd"
+
 from mqt.core.plugins.pennylane import QDMIDevice
 
-GRAPH = nx.Graph([(0, 1), (0, 2), (1, 2), (2, 3)])
-COST_HAMILTONIAN, MIXER_HAMILTONIAN = qp.qaoa.maxcut(GRAPH)
+if TYPE_CHECKING:
+    from types import ModuleType
+
+# PennyLane 2 registers Operator2 with Operator at runtime.
+ops = cast("ModuleType", qp.ops)
+
+EDGES = ((0, 1), (0, 2), (1, 2), (2, 3))
+COST_HAMILTONIAN = qp.sum(*(0.5 * (ops.Z(u) @ ops.Z(v) - ops.I(u)) for u, v in EDGES))
+MIXER_HAMILTONIAN = qp.sum(*(ops.X(wire) for wire in range(4)))
 QAOA_JOB_BUDGET = 20
 
 
@@ -56,15 +68,15 @@ class QAOAResult:
 
 def _cut_value(bitstring: str) -> int:
     """Return the number of graph edges cut by a bit string."""
-    return sum(bitstring[first] != bitstring[second] for first, second in GRAPH.edges)
+    return sum(bitstring[first] != bitstring[second] for first, second in EDGES)
 
 
 def _ansatz(parameters: np.ndarray) -> None:
     """Prepare one QAOA layer."""
-    for wire in GRAPH.nodes:
+    for wire in range(4):
         qp.Hadamard(wire)
-    qp.qaoa.cost_layer(parameters[0], COST_HAMILTONIAN)
-    qp.qaoa.mixer_layer(parameters[1], MIXER_HAMILTONIAN)
+    qp.ApproxTimeEvolution(COST_HAMILTONIAN, parameters[0], 1)
+    qp.ApproxTimeEvolution(MIXER_HAMILTONIAN, parameters[1], 1)
 
 
 def _run_qaoa(device: QDMIDevice, shots: int) -> QAOAResult:
@@ -84,7 +96,7 @@ def _run_qaoa(device: QDMIDevice, shots: int) -> QAOAResult:
         _ansatz(parameters)
         return qp.sample(wires=range(4))
 
-    parameters = qp.numpy.array([0.5, 0.5], requires_grad=True)
+    parameters = qp.math.array([0.5, 0.5], like=INTERFACE)
     jobs_before = device.submitted_jobs
     started = time.monotonic()
 
