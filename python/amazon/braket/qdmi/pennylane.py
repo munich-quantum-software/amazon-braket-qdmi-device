@@ -82,6 +82,7 @@ class AmazonBraketDevice(QDMIDevice):
         s3_destination_folder: Optional S3 ``(bucket, prefix)``. If omitted,
             the native device uses the automatic regional result bucket.
         region: Optional AWS region override.
+        request_timeout_ms: Timeout in milliseconds for each AWS request.
         reservation_arn: Optional Braket reservation ARN.
     """
 
@@ -95,6 +96,7 @@ class AmazonBraketDevice(QDMIDevice):
         s3_destination_folder: tuple[str, str] | None = None,
         region: str | None = None,
         reservation_arn: str | None = None,
+        request_timeout_ms: int | None = None,
     ) -> None:
         """Configure a fresh Amazon Braket QDMI session.
 
@@ -113,6 +115,7 @@ class AmazonBraketDevice(QDMIDevice):
                 device_arn=device_arn,
                 region=region or None,
                 reservation_arn=reservation_arn or None,
+                request_timeout_ms=request_timeout_ms,
             )
         except (IndexError, RuntimeError, TypeError, ValueError) as error:
             raise PennyLaneConfigurationError(str(error)) from error

@@ -52,6 +52,7 @@ class AmazonBraketBackend(QDMIBackend):
         region: Optional AWS Region override.
         reservation_arn: Session reservation ARN. Override it per job with
             ``run(reservation_id=...)``.
+        request_timeout_ms: Timeout in milliseconds for each AWS request.
         output_s3_uri: Default S3 destination for job results.
     """
 
@@ -66,6 +67,7 @@ class AmazonBraketBackend(QDMIBackend):
         device_arn: str | None = None,
         region: str | None = None,
         reservation_arn: str | None = None,
+        request_timeout_ms: int | None = None,
         output_s3_uri: str | None = None,
     ) -> None:
         """Open the selected Amazon Braket device and adapt it for Qiskit.
@@ -75,8 +77,14 @@ class AmazonBraketBackend(QDMIBackend):
         """
         if device is None:
             device_id = device_id or AMAZON_BRAKET_QDMI_DEVICE_ID
-            device = open_device(device_id, device_arn=device_arn, region=region, reservation_arn=reservation_arn)
-        elif any(value is not None for value in (device_id, device_arn, region, reservation_arn)):
+            device = open_device(
+                device_id,
+                device_arn=device_arn,
+                region=region,
+                reservation_arn=reservation_arn,
+                request_timeout_ms=request_timeout_ms,
+            )
+        elif any(value is not None for value in (device_id, device_arn, region, reservation_arn, request_timeout_ms)):
             msg = "An already-open device cannot be combined with a device ID or session overrides."
             raise ValueError(msg)
         super().__init__(device=device, device_id=device_id)

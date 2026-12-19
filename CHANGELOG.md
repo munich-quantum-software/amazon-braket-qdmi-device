@@ -12,6 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
+- ✨ Set a timeout for individual Braket, S3, and STS requests with the QDMI
+  session parameter `request_timeout_ms` ([#375]) ([**@burgholzer**])
 - ✨ Support PennyLane 2 alongside PennyLane Classic ([#368])
   ([**@burgholzer**])
 - ✨ Use the standard QDMI job reservation ID to select and inspect Braket
@@ -333,6 +335,7 @@ _This is the initial release of the `amazon-braket-qdmi-device` project._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#375]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/375
 [#368]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/368
 [#365]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/365
 [#356]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/356

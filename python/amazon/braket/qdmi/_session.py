@@ -34,8 +34,9 @@ def open_device(
     device_arn: str | None = None,
     region: str | None = None,
     reservation_arn: str | None = None,
+    request_timeout_ms: int | None = None,
 ) -> Device:
-    """Open a catalogue device with optional ARN, Region and reservation overrides.
+    """Open a catalogue device with optional session overrides.
 
     Returns:
         The selected Amazon Braket device.
@@ -56,7 +57,9 @@ def open_device(
         custom[SessionParameter.REGION] = region
     if reservation_arn is not None:
         custom[SessionParameter.RESERVATION_ARN] = reservation_arn
-    return builtin_driver.open_device(device_id, backend=device_arn, custom_parameters=custom or None)
+    return builtin_driver.open_device(
+        device_id, backend=device_arn, request_timeout_ms=request_timeout_ms, custom_parameters=custom or None
+    )
 
 
 def job_parameters(*, output_s3_uri: str | None = None) -> dict[CustomJobParameter, str]:

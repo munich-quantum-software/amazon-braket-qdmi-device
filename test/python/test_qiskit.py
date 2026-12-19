@@ -58,11 +58,14 @@ def open_device(monkeypatch: pytest.MonkeyPatch) -> Mock:
 
 def test_opens_catalogue_device(open_device: Mock) -> None:
     """Open a concrete device with optional session overrides."""
-    backend = AmazonBraketBackend("amazon.braket.sv1", region="eu-west-2", reservation_arn="arn:reservation")
+    backend = AmazonBraketBackend(
+        "amazon.braket.sv1", region="eu-west-2", reservation_arn="arn:reservation", request_timeout_ms=750
+    )
     assert backend.device_id == "amazon.braket.sv1"
     open_device.assert_called_once_with(
         "amazon.braket.sv1",
         backend=None,
+        request_timeout_ms=750,
         custom_parameters={SessionParameter.REGION: "eu-west-2", SessionParameter.RESERVATION_ARN: "arn:reservation"},
     )
 
@@ -71,7 +74,9 @@ def test_opens_generic_device(open_device: Mock) -> None:
     """Open the generic device with an explicit ARN."""
     backend = AmazonBraketBackend(device_arn="arn:device")
     assert backend.device_id == AMAZON_BRAKET_QDMI_DEVICE_ID
-    open_device.assert_called_once_with(AMAZON_BRAKET_QDMI_DEVICE_ID, backend="arn:device", custom_parameters=None)
+    open_device.assert_called_once_with(
+        AMAZON_BRAKET_QDMI_DEVICE_ID, backend="arn:device", request_timeout_ms=None, custom_parameters=None
+    )
 
 
 def test_empty_catalogue_overrides(open_device: Mock) -> None:
@@ -80,6 +85,7 @@ def test_empty_catalogue_overrides(open_device: Mock) -> None:
     open_device.assert_called_once_with(
         "amazon.braket.sv1",
         backend="",
+        request_timeout_ms=None,
         custom_parameters={SessionParameter.REGION: "", SessionParameter.RESERVATION_ARN: ""},
     )
 
@@ -99,6 +105,8 @@ def test_reuses_open_device(open_device: Mock) -> None:
     assert backend.device_id is None
     with pytest.raises(ValueError, match="cannot be combined"):
         AmazonBraketBackend(device=device, region="us-east-1")
+    with pytest.raises(ValueError, match="cannot be combined"):
+        AmazonBraketBackend(device=device, request_timeout_ms=750)
     open_device.assert_not_called()
 
 

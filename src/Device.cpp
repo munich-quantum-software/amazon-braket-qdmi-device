@@ -85,6 +85,7 @@
 #include "aws/core/Aws.h"
 #include "aws/core/auth/AWSCredentialsProviderChain.h"
 #include "aws/core/client/AWSError.h"
+#include "aws/core/client/ClientConfiguration.h"
 #include "aws/core/client/CoreErrors.h"
 #include "aws/core/config/EndpointResolver.h"
 #include "aws/core/http/HttpRequest.h"
@@ -745,15 +746,23 @@ template <class Error>
 auto mapAwsServiceError(const Error& error, const std::string_view operation)
     -> QDMI_STATUS {
   logAwsServiceError(error, operation);
+  using Aws::Client::CoreErrors;
+  const auto type = static_cast<CoreErrors>(error.GetErrorType());
+  // The AWS curl backend reports CURLE_OPERATION_TIMEDOUT as a network error.
+  if (type == CoreErrors::REQUEST_TIMEOUT ||
+      (type == CoreErrors::NETWORK_CONNECTION &&
+       error.GetMessage().starts_with("curlCode: 28,"))) {
+    return QDMI_ERROR_TIMEOUT;
+  }
   return isAwsPermissionError(error) ? QDMI_ERROR_PERMISSIONDENIED
                                      : QDMI_ERROR_FATAL;
 }
 
 auto mapBraketServiceError(const Aws::Braket::BraketError& error,
                            const std::string_view operation) -> QDMI_STATUS {
-  logAwsServiceError(error, operation);
-  if (isAwsPermissionError(error)) {
-    return QDMI_ERROR_PERMISSIONDENIED;
+  if (const auto status = mapAwsServiceError(error, operation);
+      status != QDMI_ERROR_FATAL) {
+    return status;
   }
   switch (error.GetErrorType()) {
   case Aws::Braket::BraketErrors::RESOURCE_NOT_FOUND:
@@ -771,9 +780,9 @@ auto mapBraketServiceError(const Aws::Braket::BraketError& error,
 
 auto mapS3ServiceError(const Aws::S3::S3Error& error,
                        const std::string_view operation) -> QDMI_STATUS {
-  logAwsServiceError(error, operation);
-  if (isAwsPermissionError(error)) {
-    return QDMI_ERROR_PERMISSIONDENIED;
+  if (const auto status = mapAwsServiceError(error, operation);
+      status != QDMI_ERROR_FATAL) {
+    return status;
   }
   switch (error.GetErrorType()) {
   case Aws::S3::S3Errors::NO_SUCH_BUCKET:
@@ -1118,10 +1127,22 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::init() -> QDMI_STATUS try {
     }
   }
 
+  const auto configure = [this](Aws::Client::ClientConfiguration& config) {
+    config.region = region_;
+    amazon::braket::qdmi::detail::configureRetries(config);
+    amazon::braket::qdmi::detail::configureCaBundle(config);
+    if (requestTimeoutMs_ != 0) {
+      // Curl uses a transfer deadline. Disable its separate whole-second
+      // low-speed limit. WinHTTP uses the socket read and connect timeouts.
+      config.httpRequestTimeoutMs = requestTimeoutMs_;
+      config.lowSpeedLimit = 0;
+      config.requestTimeoutMs = requestTimeoutMs_;
+      config.connectTimeoutMs =
+          std::min(config.connectTimeoutMs, config.httpRequestTimeoutMs);
+    }
+  };
   Aws::Braket::BraketClientConfiguration config;
-  config.region = region_;
-  amazon::braket::qdmi::detail::configureRetries(config);
-  amazon::braket::qdmi::detail::configureCaBundle(config);
+  configure(config);
 
   credentialsProvider_ =
       Aws::MakeShared<Aws::Auth::DefaultAWSCredentialsProviderChain>(
@@ -1130,15 +1151,11 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::init() -> QDMI_STATUS try {
   client_ = std::make_unique<amazon::braket::qdmi::detail::BraketClient>(
       credentialsProvider_, nullptr, config);
   Aws::S3::S3ClientConfiguration s3Config;
-  s3Config.region = region_;
-  amazon::braket::qdmi::detail::configureRetries(s3Config);
-  amazon::braket::qdmi::detail::configureCaBundle(s3Config);
+  configure(s3Config);
   s3Client_ = std::make_unique<Aws::S3::S3Client>(credentialsProvider_, nullptr,
                                                   s3Config);
   Aws::STS::STSClientConfiguration stsConfig;
-  stsConfig.region = region_;
-  amazon::braket::qdmi::detail::configureRetries(stsConfig);
-  amazon::braket::qdmi::detail::configureCaBundle(stsConfig);
+  configure(stsConfig);
   // AWS SDK 1.11 does not pass a service name to the STS endpoint provider.
   // Resolve its standard service-specific environment/profile override here;
   // Braket and S3 perform this step internally.
@@ -1177,6 +1194,19 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::setParameter(
   }
   std::string* destination = nullptr;
   switch (param) {
+  case QDMI_DEVICE_SESSION_PARAMETER_REQUESTTIMEOUT:
+    if (value != nullptr) {
+      uint64_t milliseconds{};
+      if (size != sizeof(milliseconds)) {
+        return QDMI_ERROR_INVALIDARGUMENT;
+      }
+      std::memcpy(&milliseconds, value, sizeof(milliseconds));
+      if (milliseconds == 0 || !std::in_range<int32_t>(milliseconds)) {
+        return QDMI_ERROR_INVALIDARGUMENT;
+      }
+      requestTimeoutMs_ = static_cast<int32_t>(milliseconds);
+    }
+    return QDMI_SUCCESS;
   case QDMI_DEVICE_SESSION_PARAMETER_BACKEND:
     destination = &deviceArn_;
     break;
@@ -1381,6 +1411,9 @@ AMAZON_BRAKET_QDMI_Device_Job_impl_d::~AMAZON_BRAKET_QDMI_Device_Job_impl_d() {
   }
   if (prefetchMutex_) {
     const std::scoped_lock lock(*prefetchMutex_);
+  }
+  if (pendingPoll_.valid()) {
+    pendingPoll_.wait();
   }
 }
 
@@ -2259,8 +2292,8 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::check(QDMI_Job_Status* status) const
 }
 
 auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::refreshStatus(
-    QDMI_Job_Status* status, std::optional<size_t>* queuePosition) const
-    -> QDMI_STATUS try {
+    QDMI_Job_Status* status, std::optional<size_t>* queuePosition,
+    const WaitClock::time_point deadline) const -> QDMI_STATUS try {
   if (status == nullptr) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
@@ -2269,41 +2302,15 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::refreshStatus(
     return result;
   }
 
-  // Amazon Braket GetQuantumTask API Call
-
-  // Purpose: Poll the current status of a submitted quantum task
-  //
-  // AWS SDK Usage:
-  // 1. Create GetQuantumTaskRequest with taskArn
-  // 2. Call BraketClient::GetQuantumTask()
-  // 3. Extract QuantumTaskStatus from GetQuantumTaskResult
-  // 4. Map AWS status to QDMI status enum
-  //
-  // AWS QuantumTaskStatus Enum Values:
-  // - CREATED: Task created but not yet queued
-  // - QUEUED: Waiting in device queue
-  // - RUNNING: Actively executing on device
-  // - COMPLETED: Finished successfully, results available
-  // - FAILED: Execution failed (circuit error, device error, etc.)
-  // - CANCELLING: Transitional state after cancel request (returns last known
-  // status)
-  // - CANCELLED: User cancelled the task
-  // - NOT_SET: Uninitialized/unknown state, should not occur with IsSuccess()
-  //
-  // Status Mapping to QDMI:
-  // AWS CREATED    → QDMI_JOB_STATUS_SUBMITTED
-  // AWS QUEUED     → QDMI_JOB_STATUS_QUEUED
-  // AWS RUNNING    → QDMI_JOB_STATUS_RUNNING
-  // AWS COMPLETED  → QDMI_JOB_STATUS_DONE
-  // AWS FAILED     → QDMI_JOB_STATUS_FAILED
-  // AWS CANCELLING → last known status
-  // AWS CANCELLED  → QDMI_JOB_STATUS_CANCELED
-  // AWS NOT_SET    → QDMI_ERROR_FATAL
-  // AWS unknown    → QDMI_ERROR_FATAL
-  //
-  /// Serialize foreground/background polls so an old response cannot overwrite
-  /// a newer terminal state. Check terminal status before locking result data.
-  const std::scoped_lock statusLock(statusMutex_);
+  // Serialize polls with prefetch without letting it extend a finite wait.
+  const bool timed = deadline != WaitClock::time_point::max();
+  std::unique_lock statusLock(statusMutex_, std::defer_lock);
+  if (!timed) {
+    statusLock.lock();
+  } else if (!statusLock.try_lock_until(deadline) ||
+             WaitClock::now() >= deadline) {
+    return QDMI_ERROR_TIMEOUT;
+  }
   const auto current = status_.load();
   if (current == QDMI_JOB_STATUS_DONE || current == QDMI_JOB_STATUS_FAILED ||
       current == QDMI_JOB_STATUS_CANCELED) {
@@ -2327,7 +2334,20 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::refreshStatus(
         Aws::Braket::Model::QuantumTaskAdditionalAttributeName::QueueInfo);
   }
 
-  auto outcome = session_->getClient()->GetQuantumTask(request);
+  // A timed-out wait leaves one read in flight. Join it before polling again.
+  const auto* client = session_->getClient();
+  if (timed && !pendingPoll_.valid()) {
+    pendingPoll_ = client->GetQuantumTaskCallable(request);
+  }
+  if (timed && pendingPoll_.wait_until(deadline) != std::future_status::ready) {
+    return QDMI_ERROR_TIMEOUT;
+  }
+  if (queuePosition != nullptr && pendingPoll_.valid()) {
+    // A previous wait did not request queue information.
+    pendingPoll_.get();
+  }
+  auto outcome = pendingPoll_.valid() ? pendingPoll_.get()
+                                      : client->GetQuantumTask(request);
   if (!outcome.IsSuccess()) {
     return mapBraketServiceError(outcome.GetError(), "Braket GetQuantumTask");
   }
@@ -2345,10 +2365,11 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::wait(const size_t timeout) const
   const amazon::braket::qdmi::detail::JobWaitFunctions functions{
       .context = &context,
       .checkStatus =
-          [](void* rawContext, QDMI_Job_Status* status) {
+          [](void* rawContext, QDMI_Job_Status* status,
+             const WaitClock::time_point deadline) {
             const auto* waitContext =
                 static_cast<const WaitContext*>(rawContext);
-            return waitContext->job->check(status);
+            return waitContext->job->refreshStatus(status, nullptr, deadline);
           },
       .now = [](void*) { return std::chrono::steady_clock::now(); },
       .sleepFor =
@@ -2856,6 +2877,8 @@ void AMAZON_BRAKET_QDMI_device_session_free(
  * chain. Generic QDMI credential parameters are not supported.
  *
  * Optional Parameters:
+ * - QDMI_DEVICE_SESSION_PARAMETER_REQUESTTIMEOUT: Positive uint64_t
+ * milliseconds
  * - AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_REGION: AWS region override
  *   (string)
  *   If not set, region is extracted from ARN. Example: "us-east-1",
