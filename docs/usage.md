@@ -73,9 +73,9 @@ submission when any of these checks fails:
 - For several programs, the count does not exceed `maximumExecutables`, and the
   total shots lie between `minimumTotalShots` and `maximumTotalShots`.
 
-Clients such as MQT Core, which Qiskit and PennyLane use, probe a group and
-split a declined group into smaller jobs. Different shot counts or formats also
-use separate jobs.
+MQT Core's Qiskit and PennyLane adapters check whether a group fits and split it
+into smaller jobs when needed. Different shot counts or formats also use
+separate jobs.
 
 For direct QDMI use, pass the ordered program pointers and sizes to
 `AMAZON_BRAKET_QDMI_device_job_set_programs`. A null program-pointer array

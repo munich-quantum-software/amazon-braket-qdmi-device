@@ -42,19 +42,8 @@ For requests with alternative devices, use the granted resource from Slurm's
 allocation record to select the QDMI device. See
 [device selection in MQSC Orchestrator](https://github.com/munich-quantum-software/orchestrator/blob/main/docs/deployment.md#from-allocation-to-device).
 
-For PennyLane, pass the selected device to the adapter:
-
-```{code-cell} ipython3
-:tags: [skip-execution]
-
-from mqt.core.plugins.pennylane import QDMIDevice
-from mqt.core.qdmi import builtin_driver as qdmi_driver
-
-device = QDMIDevice(device=qdmi_driver.open_device("amazon.braket.sv1"), wires=2)
-```
-
-See the [PennyLane guide](pennylane.md) for circuits and result handling. AWS
-quotas, permissions, and charges apply independently of Slurm allocations.
+Use the same granted ID with [PennyLane](pennylane.md) or [CUDA-Q](cudaq.md).
+AWS quotas, permissions, and charges apply independently of Slurm allocations.
 
 ## Configure AWS access
 
@@ -71,12 +60,8 @@ committed scripts.
 
 ## Configure the device catalogue
 
-Administrators install the [Python package](installation.md) and adapters in the
-workload environment available on login and quantum access nodes:
-
-```bash
-uv pip install 'amazon-braket-qdmi[qiskit,pennylane2]'
-```
+Install the [provider package and your SDK](index.md#choose-your-sdk) on both
+the login and compute nodes.
 
 The Python package advertises its installed device catalogue to MQT Core. Native
 installations need a readable catalogue and library on each compute node; retain
