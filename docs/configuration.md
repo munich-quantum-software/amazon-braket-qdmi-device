@@ -86,8 +86,10 @@ session defaults. Pass `custom_parameters=job_parameters(output_s3_uri=uri)` to
 `amazon.braket.qdmi`. Omit the URI to inherit the native default.
 
 To limit how long an individual AWS request can take, pass `request_timeout_ms`
-to `open_device`, `AmazonBraketBackend`, or `AmazonBraketDevice`. For example,
-the following session allows 30 seconds per request.
+to `open_device`, `AmazonBraketBackend`, or `AmazonBraketDevice`. With CUDA-Q,
+use
+[MQT Core's session settings](https://mqt.readthedocs.io/projects/core/latest/qdmi/driver.html#set-session-parameters).
+For example, the following session allows 30 seconds per request.
 
 ```python
 from amazon.braket.qdmi import open_device
