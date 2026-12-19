@@ -20,9 +20,14 @@
 from __future__ import annotations
 
 import json
+import socket
+import sys
+import time
 from importlib.metadata import distribution
 
-from amazon.braket.qdmi import AMAZON_BRAKET_QDMI_CATALOG_PATH
+import pytest
+
+from amazon.braket.qdmi import AMAZON_BRAKET_QDMI_CATALOG_PATH, open_device
 
 
 def test_installed_manifest_discovery() -> None:
@@ -37,3 +42,24 @@ def test_installed_manifest_discovery() -> None:
         "backend": "arn:aws:braket:::device/quantum-simulator/amazon/sv1",
         "custom2": "us-east-1",
     }
+
+
+def test_request_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Let the AWS SDK connect locally but withhold the response."""
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "test")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "test")
+    monkeypatch.setenv("AWS_MAX_ATTEMPTS", "1")
+    monkeypatch.setenv("AWS_IGNORE_CONFIGURED_ENDPOINT_URLS", "false")
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        monkeypatch.setenv("AWS_ENDPOINT_URL_BRAKET", f"http://127.0.0.1:{server.getsockname()[1]}")
+        device = open_device("amazon.braket.sv1", request_timeout_ms=200)
+        start = time.monotonic()
+        with pytest.raises(RuntimeError) as error:
+            device.retrieve_job_by_id("test")
+        assert 0.15 <= time.monotonic() - start < 2
+        # WinHTTP can report a stalled read as a generic network failure.
+        if sys.platform != "win32":
+            assert "Timeout" in str(error.value)
+        server.settimeout(1)
+        server.accept()[0].close()

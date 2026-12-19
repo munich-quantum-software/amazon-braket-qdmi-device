@@ -85,6 +85,22 @@ session defaults. Pass `custom_parameters=job_parameters(output_s3_uri=uri)` to
 `device.submit_job` to choose the S3 destination. Import `job_parameters` from
 `amazon.braket.qdmi`. Omit the URI to inherit the native default.
 
+To limit how long an individual AWS request can take, pass `request_timeout_ms`
+to `open_device`, `AmazonBraketBackend`, or `AmazonBraketDevice`. For example,
+the following session allows 30 seconds per request.
+
+```python
+from amazon.braket.qdmi import open_device
+
+device = open_device("amazon.braket.sv1", request_timeout_ms=30_000)
+```
+
+Use a positive integer up to 2,147,483,647. The timeout applies to Braket, S3,
+and STS. Each retry gets its own timeout. The AWS SDK uses a transfer deadline
+with curl and socket timeouts with WinHTTP. Omit the setting to use the AWS SDK
+defaults. A shorter job wait can still expire while a status request is in
+flight. You can wait again without resubmitting the task.
+
 For direct MQT Core calls, `amazon.braket.qdmi.constants` exposes enum aliases.
 Use `SessionParameter.REGION` and `SessionParameter.RESERVATION_ARN` as
 `custom_parameters` keys when opening a session. Use
@@ -102,11 +118,12 @@ AMAZON_BRAKET_QDMI_device_session_set_parameter(
     strlen(deviceArn) + 1, deviceArn);
 ```
 
-| Parameter                                                     | Type    | Required | Description                                                     |
-| ------------------------------------------------------------- | ------- | -------- | --------------------------------------------------------------- |
-| `QDMI_DEVICE_SESSION_PARAMETER_BACKEND`                       | `char*` | Yes      | Amazon Braket device ARN                                        |
-| `AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_REGION`          | `char*` | No       | AWS Region override; otherwise extracted from the ARN           |
-| `AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_RESERVATION_ARN` | `char*` | No       | Reservation ARN used for status reporting and inherited by jobs |
+| Parameter                                                     | Type       | Required | Description                                                     |
+| ------------------------------------------------------------- | ---------- | -------- | --------------------------------------------------------------- |
+| `QDMI_DEVICE_SESSION_PARAMETER_BACKEND`                       | `char*`    | Yes      | Amazon Braket device ARN                                        |
+| `QDMI_DEVICE_SESSION_PARAMETER_REQUESTTIMEOUT`                | `uint64_t` | No       | Positive request timeout in milliseconds                        |
+| `AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_REGION`          | `char*`    | No       | AWS Region override; otherwise extracted from the ARN           |
+| `AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_RESERVATION_ARN` | `char*`    | No       | Reservation ARN used for status reporting and inherited by jobs |
 
 Installed catalogue definitions provide the device ARN and Region, so consumers
 opening a stable device ID through MQT Core do not set these parameters

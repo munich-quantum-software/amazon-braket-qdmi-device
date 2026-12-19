@@ -215,6 +215,9 @@ public:
       -> Aws::Braket::Model::GetQuantumTaskOutcome override {
     const std::scoped_lock lock(taskMutex_);
     ++calls_;
+    if (pollGate.valid()) {
+      pollGate.wait_for(std::chrono::seconds{5});
+    }
     requestedArn_ = request.GetQuantumTaskArn();
     const auto& attributes = request.GetAdditionalAttributeNames();
     requestedQueueInfo_ =
@@ -337,6 +340,8 @@ public:
     const std::scoped_lock lock(createMutex_);
     return reservationArn_;
   }
+  std::shared_future<void> pollGate;
+
   auto blockCreate() -> void {
     const std::scoped_lock lock(createMutex_);
     blockCreate_ = true;
@@ -695,7 +700,8 @@ auto makeWaitFunctions(WaitState& state)
   return {
       .context = &state,
       .checkStatus =
-          [](void* context, QDMI_Job_Status* status) {
+          [](void* context, QDMI_Job_Status* status,
+             amazon::braket::qdmi::detail::WaitClock::time_point) {
             auto* waitState = static_cast<WaitState*>(context);
             const auto statusIndex = waitState->checkCalls == 0U ? 0U : 1U;
             ++waitState->checkCalls;
@@ -721,14 +727,12 @@ auto makeWaitFunctions(WaitState& state)
 
 TEST(AmazonBraketQDMIWaitTimeoutTest, TimeoutUsesSecondsWithoutNarrowing) {
   using amazon::braket::qdmi::detail::WaitClock;
-  using amazon::braket::qdmi::detail::waitTimedOut;
+  using amazon::braket::qdmi::detail::waitDeadline;
 
-  constexpr WaitClock::time_point start{};
-  EXPECT_FALSE(waitTimedOut(start, start + std::chrono::milliseconds{999}, 1U));
-  EXPECT_TRUE(waitTimedOut(start, start + std::chrono::seconds{1}, 1U));
-  EXPECT_FALSE(waitTimedOut(start, start + std::chrono::seconds{1}, 0U));
-  EXPECT_FALSE(waitTimedOut(start, start + std::chrono::seconds{1},
-                            std::numeric_limits<size_t>::max()));
+  const auto start = WaitClock::now();
+  EXPECT_EQ(waitDeadline(start, 1U), start + std::chrono::seconds{1});
+  EXPECT_EQ(waitDeadline(start, 0U), WaitClock::time_point::max());
+  EXPECT_GT(waitDeadline(start, std::numeric_limits<size_t>::max()), start);
 }
 
 constexpr const char* BELL_STATE_PROGRAM = "OPENQASM 3.0;\n"
@@ -1195,6 +1199,18 @@ TEST_F(AmazonBraketQDMIOfflineTest,
   EXPECT_EQ(AMAZON_BRAKET_QDMI_device_session_init(session), QDMI_SUCCESS);
 }
 
+TEST_F(AmazonBraketQDMIOfflineTest, RequestTimeoutUsesPositiveMilliseconds) {
+  const auto set = [this](const uint64_t value,
+                          const size_t size = sizeof(uint64_t)) {
+    return AMAZON_BRAKET_QDMI_device_session_set_parameter(
+        session, QDMI_DEVICE_SESSION_PARAMETER_REQUESTTIMEOUT, size, &value);
+  };
+  EXPECT_EQ(set(0), QDMI_ERROR_INVALIDARGUMENT);
+  EXPECT_EQ(set(2'147'483'648ULL), QDMI_ERROR_INVALIDARGUMENT);
+  EXPECT_EQ(set(250, 1), QDMI_ERROR_INVALIDARGUMENT);
+  EXPECT_EQ(set(250), QDMI_SUCCESS);
+}
+
 TEST_F(AmazonBraketQDMIOfflineTest, RejectsUnsupportedSessionParameters) {
   for (const auto parameter : {
            QDMI_DEVICE_SESSION_PARAMETER_AUTHFILE,
@@ -1366,6 +1382,7 @@ TEST_F(AmazonBraketQDMILocalJobTest, ReportsSupportedSessionParameters) {
             QDMI_SUCCESS);
   for (const auto parameter : {
            QDMI_DEVICE_SESSION_PARAMETER_BACKEND,
+           QDMI_DEVICE_SESSION_PARAMETER_REQUESTTIMEOUT,
            AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_REGION,
            AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_RESERVATION_ARN,
        }) {
@@ -1530,6 +1547,7 @@ TEST_F(AmazonBraketQDMILocalJobTest, JobRetrieveMapsRemoteTaskStatuses) {
 
 TEST_F(AmazonBraketQDMILocalJobTest, JobRetrieveMapsAwsErrors) {
   const std::array errorMappings{
+      std::pair{Aws::Braket::BraketErrors::REQUEST_TIMEOUT, QDMI_ERROR_TIMEOUT},
       std::pair{Aws::Braket::BraketErrors::RESOURCE_NOT_FOUND,
                 QDMI_ERROR_NOTFOUND},
       std::pair{Aws::Braket::BraketErrors::VALIDATION,
@@ -1985,6 +2003,32 @@ TEST_F(AmazonBraketQDMILocalJobTest, FreshJobRejectsSubmitAndWait) {
   EXPECT_EQ(AMAZON_BRAKET_QDMI_device_job_wait(freshJob, 1),
             QDMI_ERROR_INVALIDARGUMENT);
   AMAZON_BRAKET_QDMI_device_job_free(freshJob);
+}
+
+TEST_F(AmazonBraketQDMILocalJobTest, WaitCanResumeAnOutstandingPoll) {
+  Aws::Braket::Model::GetQuantumTaskResult task;
+  task.WithDeviceArn("arn:aws:braket:::device/quantum-simulator/amazon/sv1")
+      .WithStatus(Aws::Braket::Model::QuantumTaskStatus::RUNNING);
+  AMAZON_BRAKET_QDMI_Device_Session_TestAccess::setClient(
+      session, std::make_unique<StubBraketClient>(task));
+  AMAZON_BRAKET_QDMI_Device_Job job = nullptr;
+  ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_retrieve_device_job_by_id(
+                session, "task", &job),
+            QDMI_SUCCESS);
+
+  task.SetStatus(Aws::Braket::Model::QuantumTaskStatus::COMPLETED);
+  auto client = std::make_unique<StubBraketClient>(task);
+  const auto* stub = client.get();
+  std::promise<void> release;
+  client->pollGate = release.get_future().share();
+  AMAZON_BRAKET_QDMI_Device_Session_TestAccess::setClient(session,
+                                                          std::move(client));
+
+  EXPECT_EQ(AMAZON_BRAKET_QDMI_device_job_wait(job, 1), QDMI_ERROR_TIMEOUT);
+  release.set_value();
+  EXPECT_EQ(AMAZON_BRAKET_QDMI_device_job_wait(job, 1), QDMI_SUCCESS);
+  EXPECT_EQ(stub->calls(), 1U);
+  AMAZON_BRAKET_QDMI_device_job_free(job);
 }
 
 TEST_F(AmazonBraketQDMILocalJobTest, JobWaitTimesOutDeterministically) {

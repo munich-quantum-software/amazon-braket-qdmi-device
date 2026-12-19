@@ -23,6 +23,7 @@
 
 #include <chrono>
 #include <cstddef>
+#include <utility>
 
 namespace amazon::braket::qdmi::detail {
 using WaitClock = std::chrono::steady_clock;
@@ -30,7 +31,8 @@ using WaitClock = std::chrono::steady_clock;
 // Small dependency table for exercising the wait loop offline without AWS calls
 // or wall-clock delays. This header is private and is not installed.
 struct JobWaitFunctions {
-  using CheckStatus = auto (*)(void*, QDMI_Job_Status*) -> QDMI_STATUS;
+  using CheckStatus = auto (*)(void*, QDMI_Job_Status*, WaitClock::time_point)
+      -> QDMI_STATUS;
   using Now = auto (*)(void*) -> WaitClock::time_point;
   using SleepFor = auto (*)(void*, WaitClock::duration) -> void;
 
@@ -40,14 +42,15 @@ struct JobWaitFunctions {
   SleepFor sleepFor;
 };
 
-[[nodiscard]] inline auto waitTimedOut(const WaitClock::time_point start,
-                                       const WaitClock::time_point now,
-                                       const size_t timeout) -> bool {
-  if (timeout == 0U) {
-    return false;
+[[nodiscard]] inline auto waitDeadline(const WaitClock::time_point start,
+                                       const size_t timeout)
+    -> WaitClock::time_point {
+  using namespace std::chrono;
+  const auto available =
+      duration_cast<seconds>(WaitClock::time_point::max() - start);
+  if (timeout == 0 || std::cmp_greater(timeout, available.count())) {
+    return WaitClock::time_point::max();
   }
-  using UnsignedSeconds = std::chrono::duration<size_t>;
-  const auto elapsed = std::chrono::duration_cast<UnsignedSeconds>(now - start);
-  return elapsed.count() >= timeout;
+  return start + seconds{timeout};
 }
 } // namespace amazon::braket::qdmi::detail
