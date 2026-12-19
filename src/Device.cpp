@@ -90,6 +90,7 @@
 #include "aws/core/http/HttpRequest.h"
 #include "aws/core/http/HttpResponse.h"
 #include "aws/core/http/HttpTypes.h"
+#include "aws/core/utils/ARN.h"
 #include "aws/core/utils/Array.h"
 #include "aws/core/utils/StringUtils.h"
 #include "aws/core/utils/json/JsonSerializer.h"
@@ -1323,6 +1324,14 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::openDeviceJob(
 
   auto uniqueJob = std::make_unique<AMAZON_BRAKET_QDMI_Device_Job_impl_d>(this);
   uniqueJob->retrieved_ = true;
+  const auto& associations = task.GetAssociations();
+  const auto reservation = std::ranges::find(
+      associations,
+      Aws::Braket::Model::AssociationType::RESERVATION_TIME_WINDOW_ARN,
+      &Aws::Braket::Model::Association::GetType);
+  if (reservation != associations.end()) {
+    uniqueJob->reservationArn_ = reservation->GetArn();
+  }
   uniqueJob->taskArn_ = jobId;
   uniqueJob->shots_ = static_cast<size_t>(task.GetShots());
   size_t count = 1;
@@ -1779,25 +1788,17 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::getProgram(const size_t programIndex,
 auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::setParameter(
     const QDMI_Device_Job_Parameter param, const size_t size, const void* value)
     -> QDMI_STATUS try {
-  // Validate parameter: must be standard QDMI param or one of the specifically
-  // defined custom params (OUTPUTS3URI, RESERVATION_ARN)
-  const bool isStandardParam = param == QDMI_DEVICE_JOB_PARAMETER_SHOTSNUM;
-  const bool isDefinedCustomParam =
-      (param == AMAZON_BRAKET_QDMI_DEVICE_JOB_PARAMETER_OUTPUTS3URI ||
-       param == AMAZON_BRAKET_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ARN);
-
   if (QDMI_IS_INVALID_ENUM_VALUE(param, QDMI_DEVICE_JOB_PARAMETER)) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
-  if (!isStandardParam && !isDefinedCustomParam) {
+  if (param != QDMI_DEVICE_JOB_PARAMETER_SHOTSNUM &&
+      param != QDMI_DEVICE_JOB_PARAMETER_RESERVATIONID &&
+      param != AMAZON_BRAKET_QDMI_DEVICE_JOB_PARAMETER_OUTPUTS3URI) {
     return QDMI_ERROR_NOTSUPPORTED;
   }
 
   const std::scoped_lock<std::mutex> lock(jobMutex_);
-  if (retrieved_) {
-    return QDMI_ERROR_BADSTATE;
-  }
-  if (submitting_ || status_.load() != QDMI_JOB_STATUS_CREATED) {
+  if (retrieved_ || submitting_ || status_.load() != QDMI_JOB_STATUS_CREATED) {
     return QDMI_ERROR_BADSTATE;
   }
   if (value == nullptr) {
@@ -1834,6 +1835,12 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::setParameter(
     }
     jobS3Uri_ = parameter;
   } else {
+    const Aws::Utils::ARN arn{text};
+    if (!arn || arn.GetService() != "braket" ||
+        std::string_view{arn.GetRegion()} != session_->getRegion() ||
+        arn.GetAccountId().empty() || arn.GetResource().empty()) {
+      return QDMI_ERROR_INVALIDARGUMENT;
+    }
     reservationArn_ = parameter;
   }
   return QDMI_SUCCESS;
@@ -1917,6 +1924,14 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::queryProperty(
   }
 
   const std::scoped_lock<std::mutex> lock(jobMutex_);
+  if (prop == QDMI_DEVICE_JOB_PROPERTY_RESERVATIONID) {
+    const auto& reservation = effectiveReservationArn();
+    if (reservation.empty()) {
+      return retrieved_ ? QDMI_ERROR_NOTSUPPORTED : QDMI_ERROR_BADSTATE;
+    }
+    ADD_STRING_PROPERTY(QDMI_DEVICE_JOB_PROPERTY_RESERVATIONID,
+                        reservation.c_str(), prop, size, value, sizeRet)
+  }
   if (!taskArn_.empty()) {
     ADD_STRING_PROPERTY(QDMI_DEVICE_JOB_PROPERTY_ID, taskArn_.c_str(), prop,
                         size, value, sizeRet)
@@ -1941,6 +1956,12 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::queryProperty(
   return QDMI_ERROR_NOTSUPPORTED;
 } catch (...) {
   return statusFromCurrentException();
+}
+
+auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::effectiveReservationArn() const
+    -> const std::string& {
+  return reservationArn_.empty() && !retrieved_ ? session_->getReservationArn()
+                                                : reservationArn_;
 }
 
 auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::submit() -> QDMI_STATUS try {
@@ -1972,9 +1993,7 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::submit() -> QDMI_STATUS try {
     localPrograms = programs_;
     submitting_ = true;
     localS3Uri = jobS3Uri_;
-    localReservationArn = reservationArn_.empty()
-                              ? session_->getReservationArn()
-                              : reservationArn_;
+    localReservationArn = effectiveReservationArn();
     localShots = shots_ * programs_.size();
   }
 

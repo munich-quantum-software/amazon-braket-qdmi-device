@@ -96,9 +96,9 @@ Jobs use the standard regional result bucket automatically. Set
 `AMZN_BRAKET_TASK_RESULTS_S3_URI` to an existing `s3://bucket/prefix` only when
 a pre-provisioned destination is required. Pass `output_s3_uri` to
 `AmazonBraketBackend` to set the default for one backend. Use
-`backend.set_options(output_s3_uri=uri, reservation_arn=arn)` for subsequent
-jobs or pass either keyword to `backend.run` for one job. A job reservation
-overrides the session reservation.
+`backend.set_options(output_s3_uri=uri, reservation_id=arn)` for subsequent jobs
+or pass either keyword to `backend.run` for one job. A job reservation overrides
+the session reservation.
 
 ## Use an open QDMI device
 

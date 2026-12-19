@@ -40,9 +40,6 @@ class JobParameter:
     #: S3 destination for this job's results.
     OUTPUT_S3_URI: Final = CustomJobParameter.CUSTOM1
 
-    #: Reservation ARN for this job.
-    RESERVATION_ARN: Final = CustomJobParameter.CUSTOM3
-
 
 class DeviceProperty:
     """Amazon Braket-specific QDMI device properties."""

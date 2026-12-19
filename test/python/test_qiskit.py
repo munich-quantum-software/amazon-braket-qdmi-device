@@ -21,7 +21,6 @@ from __future__ import annotations
 
 from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, cast
 from unittest.mock import Mock
 
 import pytest
@@ -35,7 +34,7 @@ from mqt.core.mlir import (
     compile_program,
     serialize_program,
 )
-from mqt.core.plugins.qiskit.backend import QDMIBackend
+from mqt.core.plugins.qiskit.exceptions import CircuitValidationError
 from mqt.core.qdmi import ProgramFormat, builtin_driver
 from qiskit import ClassicalRegister, QuantumCircuit
 from qiskit.circuit import Gate
@@ -44,124 +43,63 @@ from amazon.braket.qdmi import AMAZON_BRAKET_QDMI_DEVICE_ID
 from amazon.braket.qdmi.constants import JobParameter, SessionParameter
 from amazon.braket.qdmi.qiskit import AmazonBraketBackend
 
-if TYPE_CHECKING:
-    from collections.abc import Mapping
-
-    from mqt.core.qdmi import Device as QDMIDeviceHandle
-
 
 @pytest.fixture
-def backend_configuration(
-    monkeypatch: pytest.MonkeyPatch,
-) -> list[tuple[str, Mapping[str, object]]]:
-    """Capture the QDMI constructor boundary without contacting AWS.
+def open_device(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    """Open DDSIM in place of AWS and record the requested session.
 
     Returns:
-        Captured device-open calls.
+        The mock for the MQT Core driver.
     """
-    calls: list[tuple[str, Mapping[str, object]]] = []
-    device = SimpleNamespace(operations=lambda: ())
-
-    def open_device(device_id: str, **parameters: object) -> object:
-        calls.append((device_id, parameters))
-        return device
-
-    def initialize(
-        _backend: QDMIBackend,
-        *,
-        device: object,
-        device_id: str | None = None,
-    ) -> None:
-        assert device is not None
-        if calls:
-            assert device_id == calls[-1][0]
-        else:
-            assert device_id is None
-
-    monkeypatch.setattr(builtin_driver, "open_device", open_device)
-    monkeypatch.setattr(QDMIBackend, "__init__", initialize)
-    return calls
+    opened = Mock(return_value=ddsim.open_device(num_qubits=2))
+    monkeypatch.setattr(builtin_driver, "open_device", opened)
+    return opened
 
 
-def test_opens_catalogue_device(
-    backend_configuration: list[tuple[str, Mapping[str, object]]],
-) -> None:
+def test_opens_catalogue_device(open_device: Mock) -> None:
     """Open a concrete device with optional session overrides."""
-    AmazonBraketBackend(
+    backend = AmazonBraketBackend("amazon.braket.sv1", region="eu-west-2", reservation_arn="arn:reservation")
+    assert backend.device_id == "amazon.braket.sv1"
+    open_device.assert_called_once_with(
         "amazon.braket.sv1",
-        region="eu-west-2",
-        reservation_arn="arn:reservation",
+        backend=None,
+        custom_parameters={SessionParameter.REGION: "eu-west-2", SessionParameter.RESERVATION_ARN: "arn:reservation"},
     )
 
-    assert backend_configuration == [
-        (
-            "amazon.braket.sv1",
-            {
-                "backend": None,
-                "custom_parameters": {
-                    SessionParameter.REGION: "eu-west-2",
-                    SessionParameter.RESERVATION_ARN: "arn:reservation",
-                },
-            },
-        )
-    ]
 
-
-def test_opens_generic_device(
-    backend_configuration: list[tuple[str, Mapping[str, object]]],
-) -> None:
+def test_opens_generic_device(open_device: Mock) -> None:
     """Open the generic device with an explicit ARN."""
-    AmazonBraketBackend(device_arn="arn:device")
-
-    assert backend_configuration == [
-        (
-            AMAZON_BRAKET_QDMI_DEVICE_ID,
-            {"backend": "arn:device", "custom_parameters": None},
-        )
-    ]
+    backend = AmazonBraketBackend(device_arn="arn:device")
+    assert backend.device_id == AMAZON_BRAKET_QDMI_DEVICE_ID
+    open_device.assert_called_once_with(AMAZON_BRAKET_QDMI_DEVICE_ID, backend="arn:device", custom_parameters=None)
 
 
-def test_empty_catalogue_overrides(
-    backend_configuration: list[tuple[str, Mapping[str, object]]],
-) -> None:
+def test_empty_catalogue_overrides(open_device: Mock) -> None:
     """Forward explicit empty connection overrides for a named Qiskit backend."""
     AmazonBraketBackend("amazon.braket.sv1", device_arn="", region="", reservation_arn="")
-    assert backend_configuration == [
-        (
-            "amazon.braket.sv1",
-            {"backend": "", "custom_parameters": {SessionParameter.REGION: "", SessionParameter.RESERVATION_ARN: ""}},
-        )
-    ]
+    open_device.assert_called_once_with(
+        "amazon.braket.sv1",
+        backend="",
+        custom_parameters={SessionParameter.REGION: "", SessionParameter.RESERVATION_ARN: ""},
+    )
 
 
-def test_generic_device_requires_arn(
-    backend_configuration: list[tuple[str, Mapping[str, object]]],
-) -> None:
+def test_generic_device_requires_arn(open_device: Mock) -> None:
     """Reject an unconfigured generic device before opening it."""
     with pytest.raises(ValueError, match="device_arn"):
         AmazonBraketBackend()
-    assert not backend_configuration
+    open_device.assert_not_called()
 
 
-def test_reuses_open_device(
-    backend_configuration: list[tuple[str, Mapping[str, object]]],
-) -> None:
-    """Keep a Slurm-selected QDMI session instead of opening it again."""
-    device = cast("QDMIDeviceHandle", SimpleNamespace(operations=lambda: ()))
-    AmazonBraketBackend(device=device)
-    assert not backend_configuration
-
-
-def test_open_device_rejects_session_overrides(
-    backend_configuration: list[tuple[str, Mapping[str, object]]],
-) -> None:
-    """Reject session settings that cannot apply to an existing handle."""
+def test_reuses_open_device(open_device: Mock) -> None:
+    """Reuse a Slurm-selected session and reject conflicting overrides."""
+    device = open_device.return_value
+    backend = AmazonBraketBackend(device=device)
+    assert backend.device is device
+    assert backend.device_id is None
     with pytest.raises(ValueError, match="cannot be combined"):
-        AmazonBraketBackend(
-            device=cast("QDMIDeviceHandle", object()),
-            region="us-east-1",
-        )
-    assert not backend_configuration
+        AmazonBraketBackend(device=device, region="us-east-1")
+    open_device.assert_not_called()
 
 
 def test_job_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -169,16 +107,14 @@ def test_job_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
     job = Mock()
     monkeypatch.setattr("mqt.core.plugins.qiskit.backend.QDMIJob", job)
     backend = AmazonBraketBackend(device=ddsim.open_device(num_qubits=2), output_s3_uri="s3://results/default")
-    backend.set_options(reservation_arn="arn:default")
     circuit = QuantumCircuit(1, 1)
     circuit.measure(0, 0)
-    backend.run(circuit, reservation_arn="arn:override", output_s3_uri=None)
-    assert job.call_args.kwargs["job_parameters"] == {JobParameter.RESERVATION_ARN: "arn:override"}
+    backend.run(circuit, output_s3_uri=None)
+    assert job.call_args.kwargs["job_parameters"] is None
     backend.run(circuit)
-    assert job.call_args.kwargs["job_parameters"] == {
-        JobParameter.RESERVATION_ARN: "arn:default",
-        JobParameter.OUTPUT_S3_URI: "s3://results/default",
-    }
+    assert job.call_args.kwargs["job_parameters"] == {JobParameter.OUTPUT_S3_URI: "s3://results/default"}
+    with pytest.raises(CircuitValidationError, match="S3 result URI must be a string"):
+        backend.run(circuit, output_s3_uri=42)
 
 
 def test_core_measure_all_transport_fixture() -> None:

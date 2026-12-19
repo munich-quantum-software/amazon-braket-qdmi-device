@@ -407,6 +407,8 @@ private:
   /// Optional per-job S3 override. Automatic destination resolution applies
   /// when this is empty.
   std::string jobS3Uri_;
+  // Access while holding jobMutex_.
+  [[nodiscard]] auto effectiveReservationArn() const -> const std::string&;
   std::string reservationArn_; // Optional - dedicate task to a reserved window
 
   std::shared_future<void> jobHandle_;
