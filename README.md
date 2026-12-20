@@ -32,7 +32,8 @@ from S3.
   results through QDMI.
 - AWS SDK credential-provider support, automatic S3 result buckets with optional
   overrides, and optional Slurm integration.
-- Qiskit, PennyLane, and CUDA-Q support through MQT Core.
+- Qiskit, PennyLane, and CUDA-Q support through
+  [MQT Core](https://mqt.readthedocs.io/projects/core/latest/qdmi/index.html).
 - Concurrent QuantumTask submission and result prefetch through bounded AWS
   request pools.
 
@@ -54,8 +55,8 @@ cmake --install build --prefix /path/to/install
 
 The
 [SDK guides](https://amazon-braket-qdmi-device.readthedocs.io/stable/index.html#choose-your-sdk)
-show how to install the dependencies for your SDK and select a device with MQT
-Core 4.3.
+show how to install the dependencies for your SDK and select a device with
+[MQT Core 4.3](https://mqt.readthedocs.io/projects/core/latest/qdmi/index.html).
 
 ## Where to start
 
