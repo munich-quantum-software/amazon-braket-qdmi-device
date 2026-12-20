@@ -47,6 +47,8 @@ releases may include breaking changes.
 
 ### Fixed
 
+- 🐛 Open a Qiskit backend with `AmazonBraketBackend.from_device_id()` ([#378])
+  ([**@burgholzer**])
 - 🐛 Ignore the size argument when probing session and job parameter support
   with a null value ([#280]) ([**@marcelwa**], [**@burgholzer**]).
 - 🐛 Return `QDMI_ERROR_BADSTATE` when submitting a job without a program or

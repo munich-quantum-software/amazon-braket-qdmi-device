@@ -34,6 +34,7 @@ from mqt.core.mlir import (
     compile_program,
     serialize_program,
 )
+from mqt.core.plugins.qiskit import QDMIProvider
 from mqt.core.plugins.qiskit.exceptions import CircuitValidationError
 from mqt.core.qdmi import ProgramFormat, builtin_driver
 from qiskit import ClassicalRegister, QuantumCircuit
@@ -97,12 +98,23 @@ def test_generic_device_requires_arn(open_device: Mock) -> None:
     open_device.assert_not_called()
 
 
+def test_backend_from_device_id() -> None:
+    """The inherited factory passes the opened device, its ID and the provider together."""
+    provider = QDMIProvider()
+    backend = AmazonBraketBackend.from_device_id("mqt.ddsim.default", provider=provider)
+    assert isinstance(backend, AmazonBraketBackend)
+    assert backend.provider is provider
+    assert backend.device_id == backend.device.id == "mqt.ddsim.default"
+
+
 def test_reuses_open_device(open_device: Mock) -> None:
     """Reuse a Slurm-selected session and reject conflicting overrides."""
     device = open_device.return_value
     backend = AmazonBraketBackend(device=device)
     assert backend.device is device
     assert backend.device_id is None
+    with pytest.raises(ValueError, match="different device ID"):
+        AmazonBraketBackend("amazon.braket.sv1", device=device)
     with pytest.raises(ValueError, match="cannot be combined"):
         AmazonBraketBackend(device=device, region="us-east-1")
     with pytest.raises(ValueError, match="cannot be combined"):

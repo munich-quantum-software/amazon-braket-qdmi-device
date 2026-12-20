@@ -38,8 +38,12 @@ is missing, see [Troubleshooting](troubleshooting.md).
 
 ## Prebuilt C++ device
 
-Download the archive for your operating system and CPU from the [Releases page]
-and extract `amazon-braket-qdmi-device_*.tar.gz`. To configure your project, set
+If you installed the Python wheel, pass
+`-DCMAKE_PREFIX_PATH="$(amazon-braket-qdmi --cmake_dir)"` to CMake.
+
+For a standalone installation, download the archive for your operating system
+and CPU from the [Releases page] and extract
+`amazon-braket-qdmi-device_*.tar.gz`. To configure your project, set
 `CMAKE_PREFIX_PATH` to the extracted `amazon-braket-qdmi-device/` directory.
 
 ```cmake
@@ -116,20 +120,10 @@ target_link_libraries(my_app PRIVATE MQT::CoreQDMI)
 mqt_copy_qdmi_runtime(my_app amazon-braket-qdmi-device)
 ```
 
-The provider target identifies the manifest through `QDMI_MANIFEST_NAME`. Keep
-the manifest beside the library when you move it. See
+To load a device installed elsewhere, set `MQT_CORE_QDMI_CONFIG_FILE` to its
+catalogue path. See
 [native applications](https://mqt.readthedocs.io/projects/core/latest/qdmi/configuration.html#native-applications)
 for driver discovery and runtime files.
-
-MQT Core 4.3 supports native gate parameter domains and reservation IDs. For
-Python, see the [package guide](python_package.md) and
-[device catalogue](device_catalog.md). Each named entry supplies the device ARN
-and AWS Region.
-
-For a native installation outside the driver's search paths, set
-`MQT_CORE_QDMI_CONFIG_FILE` to its catalogue before opening a device. Relative
-library paths are resolved from the catalogue directory. Site configuration
-augments the installed definitions and overrides entries with the same ID.
 
 See {doc}`configuration` for AWS authentication. On a cluster, make the package
 and credential source available on every quantum access node. Register the
