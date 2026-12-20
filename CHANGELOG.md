@@ -58,6 +58,8 @@ releases may include breaking changes.
 
 ### Fixed
 
+- 🐛 Let the driver resolve the ARN for `amazon.braket.default` from the
+  catalogue or `AMAZON_BRAKET_DEVICE_ARN` in Python ([#378]) ([**@burgholzer**])
 - 🐛 Open a Qiskit backend with `AmazonBraketBackend.from_device_id()` ([#378])
   ([**@burgholzer**])
 - 🐛 Ignore the size argument when probing session and job parameter support

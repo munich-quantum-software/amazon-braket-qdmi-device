@@ -43,7 +43,7 @@ class AmazonBraketDevice(QDMIDevice):
     """Execute PennyLane circuits through the Amazon Braket QDMI device.
 
     Args:
-        device_id: Catalogue ID. The generic device requires a ``device_arn``.
+        device_id: Catalogue ID. Defaults to ``amazon.braket.default`` when opening a session.
         wires: PennyLane qubit labels or number of qubits.
         device: An open Amazon Braket device. Its ID must match any selected catalogue entry.
         output_s3_uri: S3 destination for results, such as ``s3://my-bucket/tasks``.

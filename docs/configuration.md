@@ -79,8 +79,15 @@ These count HTTP attempts, not distinct failed QuantumTasks.
 
 ## Device session
 
-Open a [catalogue device](device_catalog.md) or pass an explicit `device_arn`.
-The optional `region` and `reservation_arn` arguments override session defaults.
+Choose a [named device](device_catalog.md) to use its ARN and AWS Region. For
+`amazon.braket.default`, pass `device_arn` or set `AMAZON_BRAKET_DEVICE_ARN`.
+
+Explicit session settings override catalogue values. If you change a named
+device's ARN to one in another Region, pass the matching `region` too.
+
+For a missing Region or reservation, the device checks `AWS_REGION` and
+`AMAZON_BRAKET_RESERVATION_ARN`, respectively. If the Region is still unset, the
+device uses the Region from the ARN or `us-east-1` for a global ARN.
 
 ### Reuse a session
 
@@ -123,7 +130,7 @@ Use `SessionParameter.REGION` and `SessionParameter.RESERVATION_ARN` as
 `JobParameter.OUTPUT_S3_URI` for a job. Query `JobProperty.OUTPUT_S3_URI` for
 the resolved destination.
 
-Set the Amazon Braket device ARN before initializing a direct QDMI session:
+To set the ARN explicitly in a native QDMI session, use the backend parameter.
 
 ```cpp
 #include <amazon-braket-qdmi-device/constants.hpp>
@@ -134,16 +141,12 @@ AMAZON_BRAKET_QDMI_device_session_set_parameter(
     strlen(deviceArn) + 1, deviceArn);
 ```
 
-| Parameter                                                     | Type       | Required | Description                                                     |
-| ------------------------------------------------------------- | ---------- | -------- | --------------------------------------------------------------- |
-| `QDMI_DEVICE_SESSION_PARAMETER_BACKEND`                       | `char*`    | Yes      | Amazon Braket device ARN                                        |
-| `QDMI_DEVICE_SESSION_PARAMETER_REQUESTTIMEOUT`                | `uint64_t` | No       | Positive request timeout in milliseconds                        |
-| `AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_REGION`          | `char*`    | No       | AWS Region override; otherwise extracted from the ARN           |
-| `AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_RESERVATION_ARN` | `char*`    | No       | Reservation ARN used for status reporting and inherited by jobs |
-
-Installed catalogue definitions provide the device ARN and Region, so consumers
-opening a stable device ID through MQT Core do not set these parameters
-manually.
+| Parameter                                                     | Value                                                                     |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `QDMI_DEVICE_SESSION_PARAMETER_BACKEND`                       | Device ARN (`char*`) unless the catalogue or environment supplies it      |
+| `QDMI_DEVICE_SESSION_PARAMETER_REQUESTTIMEOUT`                | Positive timeout in milliseconds (`uint64_t`)                             |
+| `AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_REGION`          | AWS Region override (`char*`)                                             |
+| `AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_RESERVATION_ARN` | Reservation ARN (`char*`) used for status reporting and inherited by jobs |
 
 ## S3 result destination
 
@@ -183,13 +186,13 @@ need STS, `CreateBucket`, or `PutPublicAccessBlock`.
 
 Set the ordered circuit payloads with
 `AMAZON_BRAKET_QDMI_device_job_set_programs`. All programs in one job share
-these parameters.
+these optional parameters.
 
-| Parameter                                             | Type     | Required | Description                                |
-| ----------------------------------------------------- | -------- | -------- | ------------------------------------------ |
-| `QDMI_DEVICE_JOB_PARAMETER_SHOTSNUM`                  | `size_t` | No       | Shots per program; defaults to 100         |
-| `AMAZON_BRAKET_QDMI_DEVICE_JOB_PARAMETER_OUTPUTS3URI` | `char*`  | No       | Complete S3 URI for QuantumTask results    |
-| `QDMI_DEVICE_JOB_PARAMETER_RESERVATIONID`             | `char*`  | No       | Reservation ARN for a reserved time window |
+| Parameter                                             | Value                                                |
+| ----------------------------------------------------- | ---------------------------------------------------- |
+| `QDMI_DEVICE_JOB_PARAMETER_SHOTSNUM`                  | Shots per program (`size_t`), defaulting to 100      |
+| `AMAZON_BRAKET_QDMI_DEVICE_JOB_PARAMETER_OUTPUTS3URI` | Complete S3 URI for QuantumTask results (`char*`)    |
+| `QDMI_DEVICE_JOB_PARAMETER_RESERVATIONID`             | Reservation ARN for a reserved time window (`char*`) |
 
 The job reservation ID is an AWS reservation ARN for the device's region. In MQT
 Core, pass it as `reservation_id` when submitting the job and read it from

@@ -20,9 +20,10 @@ same Region.
 
 ## My job timed out
 
-The [request timeout](configuration.md#request-timeout) applies to each AWS
-request, including retries. If you stop waiting for results, the
-[QuantumTask](usage.md#concurrent-submission) can still finish. Keep its ARN.
+Each AWS request attempt gets its own
+[timeout](configuration.md#request-timeout). If you stop waiting for results,
+the [QuantumTask](usage.md#concurrent-submission) can still finish. Keep its
+ARN.
 
 [Reopen the job](https://mqt.readthedocs.io/projects/core/latest/qdmi/driver.html#run-and-recover-a-job)
 to check its status. If submission failed before you received an ID, check the

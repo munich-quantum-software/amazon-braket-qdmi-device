@@ -72,12 +72,13 @@ def test_opens_catalogue_device(open_device: Mock) -> None:
     )
 
 
-def test_opens_generic_device(open_device: Mock) -> None:
-    """Open the generic device with an explicit ARN."""
-    backend = AmazonBraketBackend(device_arn="arn:device")
+@pytest.mark.parametrize("arn", [None, "arn:device"])
+def test_opens_generic_device(open_device: Mock, arn: str | None) -> None:
+    """Let the driver resolve the ARN unless the caller overrides it."""
+    backend = AmazonBraketBackend(device_arn=arn)
     assert backend.device_id == open_device.return_value.id
     open_device.assert_called_once_with(
-        AMAZON_BRAKET_QDMI_DEVICE_ID, backend="arn:device", request_timeout_ms=None, custom_parameters=None
+        AMAZON_BRAKET_QDMI_DEVICE_ID, backend=arn, request_timeout_ms=None, custom_parameters=None
     )
 
 
@@ -92,13 +93,6 @@ def test_empty_catalogue_overrides(open_device: Mock) -> None:
         request_timeout_ms=None,
         custom_parameters={SessionParameter.REGION: "", SessionParameter.RESERVATION_ARN: ""},
     )
-
-
-def test_generic_device_requires_arn(open_device: Mock) -> None:
-    """Reject an unconfigured generic device before opening it."""
-    with pytest.raises(ValueError, match="device_arn"):
-        AmazonBraketBackend()
-    open_device.assert_not_called()
 
 
 def test_backend_from_device_id() -> None:

@@ -51,7 +51,8 @@ def open_device(
 
     Args:
         device_id: ID from the installed Amazon Braket catalogue.
-        device_arn: Device ARN. Required for the generic device. Overrides a named entry's ARN.
+        device_arn: Overrides the catalogue ARN. If both are absent, the device reads
+            ``AMAZON_BRAKET_DEVICE_ARN``.
         region: AWS Region for the session.
         reservation_arn: Session reservation. Pass ``reservation_id`` to override it for one job.
         request_timeout_ms: Timeout in milliseconds for each AWS request.
@@ -64,7 +65,7 @@ def open_device(
     """
     from mqt.core.qdmi import builtin_driver  # ruff: ignore[import-outside-top-level] - MQT Core is optional.
 
-    if not device_arn and (device_arn is not None or device_id == AMAZON_BRAKET_QDMI_DEVICE_ID):
+    if device_arn is not None and not device_arn:
         msg = "Amazon Braket requires a non-empty device_arn."
         raise ValueError(msg)
 

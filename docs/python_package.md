@@ -1,8 +1,21 @@
 # Python package
 
 [Install `amazon-braket-qdmi`](installation.md) in the environment where you run
-your application. To inspect the installation without opening a session, use
-`amazon-braket-qdmi` or `python -m amazon.braket.qdmi` with one of these
+your application.
+
+## Command-line interface
+
+The base package includes `amazon-braket-qdmi`. You can check the installation
+without an SDK, credentials or a device session.
+
+```console
+amazon-braket-qdmi --version
+amazon-braket-qdmi --catalog_path
+```
+
+## Installed paths
+
+Use `amazon-braket-qdmi` or `python -m amazon.braket.qdmi` with one of these
 options.
 
 | Option           | Python constant in `amazon.braket.qdmi` | What you get            |
@@ -12,15 +25,12 @@ options.
 | `--include_dir`  | `AMAZON_BRAKET_QDMI_INCLUDE_DIR`        | C and C++ headers       |
 | `--cmake_dir`    | `AMAZON_BRAKET_QDMI_CMAKE_DIR`          | CMake package directory |
 
-Use `amazon-braket-qdmi --version` to check the installed version.
-
 ## Open a device
 
-[Configure AWS access](configuration.md#authentication), then pass a
-[catalogue ID](device_catalog.md) or an explicit device ARN to
-`amazon.braket.qdmi.open_device`. See
-[device sessions](configuration.md#device-session) for an example and
-[native job execution](usage.md) for submission and results.
+[Configure AWS access](configuration.md#authentication), then
+[select a device](configuration.md#device-session) by catalogue ID or ARN with
+`amazon.braket.qdmi.open_device`. See [native job execution](usage.md) for
+submission and results.
 
 ## Framework integrations
 

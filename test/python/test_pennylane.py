@@ -139,12 +139,10 @@ def test_rejects_invalid_configuration(
 
 
 def test_missing_generic_arn_is_a_configuration_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A missing ARN must fail before contacting AWS."""
-    opened = Mock()
-    monkeypatch.setattr("mqt.core.qdmi.builtin_driver.open_device", opened)
-    with pytest.raises(PennyLaneConfigurationError, match="device_arn"):
+    """Report a missing device ARN as a PennyLane configuration error."""
+    monkeypatch.delenv("AMAZON_BRAKET_DEVICE_ARN", raising=False)
+    with pytest.raises(PennyLaneConfigurationError):
         AmazonBraketDevice()
-    opened.assert_not_called()
 
 
 def test_catalogue_device_rejects_empty_arn(
@@ -173,11 +171,9 @@ def test_stable_pennylane_entry_point(
 def test_catalogue_pennylane_entry_points(
     device_configuration: list[tuple[str, Mapping[str, object], QDMIJobParameters]],
 ) -> None:
-    """Select each named device through PennyLane without repeating its ARN."""
+    """Let the driver resolve the ARN for every PennyLane entry point."""
     for entry in json.loads(AMAZON_BRAKET_QDMI_CATALOG_PATH.read_text())["qdmi"]["devices"]:
         device_id = entry["id"]
-        if device_id == AMAZON_BRAKET_QDMI_DEVICE_ID:
-            continue
         assert isinstance(qp.device(device_id, wires=2), AmazonBraketDevice)
         assert device_configuration[-1] == (
             device_id,
