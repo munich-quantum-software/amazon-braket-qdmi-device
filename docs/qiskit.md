@@ -96,19 +96,9 @@ the session reservation.
 
 ## Use an open QDMI device
 
-If you already opened a device with MQT Core, pass it to the backend without
-session overrides.
-
-```{code-cell} ipython3
-from amazon.braket.qdmi.qiskit import AmazonBraketBackend
-from amazon.braket.qdmi import open_device
-```
-
-```{code-cell} ipython3
-:tags: [skip-execution]
-
-backend = AmazonBraketBackend(device=open_device("amazon.braket.sv1"))
-```
+Pass an [open device](configuration.md#reuse-a-session) to
+`AmazonBraketBackend(device=device)` without session overrides. Use
+`output_s3_uri` to set the result destination on this backend.
 
 See
 [MQSC Orchestrator](https://github.com/munich-quantum-software/orchestrator)

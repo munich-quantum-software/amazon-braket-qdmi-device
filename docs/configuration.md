@@ -79,29 +79,39 @@ These count HTTP attempts, not distinct failed QuantumTasks.
 
 ## Device session
 
-Use `amazon.braket.qdmi.open_device` with a catalogue ID or an explicit
-`device_arn`. The optional `region` and `reservation_arn` arguments override
-session defaults. Pass `custom_parameters=job_parameters(output_s3_uri=uri)` to
-`device.submit_job` to choose the S3 destination. Import `job_parameters` from
-`amazon.braket.qdmi`. Omit the URI to inherit the native default.
+Open a [catalogue device](device_catalog.md) or pass an explicit `device_arn`.
+The optional `region` and `reservation_arn` arguments override session defaults.
 
-To limit how long an individual AWS request can take, pass `request_timeout_ms`
-to `open_device`, `AmazonBraketBackend`, or `AmazonBraketDevice`. With CUDA-Q,
-use
-[MQT Core's session settings](https://mqt.readthedocs.io/projects/core/latest/qdmi/driver.html#set-session-parameters).
-For example, the following session allows 30 seconds per request.
+### Reuse a session
+
+To use an existing [S3 destination](#s3-result-destination), replace the URI
+below with one your AWS identity can write to.
 
 ```python
-from amazon.braket.qdmi import open_device
+from amazon.braket.qdmi import job_parameters, open_device
 
 device = open_device("amazon.braket.sv1", request_timeout_ms=30_000)
+parameters = job_parameters(output_s3_uri="s3://my-bucket/my-prefix")
 ```
 
+You can
+[reuse `device` and `parameters`](https://mqt.readthedocs.io/projects/core/latest/qdmi/driver.html#reuse-a-device-across-sdks)
+with MQT Core's generic Qiskit and PennyLane adapters and the standard CUDA-Q
+wheel. For direct submission, pass `custom_parameters=parameters` to
+`device.submit_job`. Omit the override to use the standard regional bucket.
+
+### Request timeout
+
+The Amazon Braket adapters accept `request_timeout_ms` directly. When you select
+a device by ID in a generic adapter, use
+[MQT Core's session settings](https://mqt.readthedocs.io/projects/core/latest/qdmi/driver.html#set-session-parameters).
 Use a positive integer up to 2,147,483,647. The timeout applies to Braket, S3,
 and STS. Each retry gets its own timeout. The AWS SDK uses a transfer deadline
 with curl and socket timeouts with WinHTTP. Omit the setting to use the AWS SDK
 defaults. A shorter job wait can still expire while a status request is in
 flight. You can wait again without resubmitting the task.
+
+### Native session parameters
 
 For direct MQT Core calls, `amazon.braket.qdmi.constants` exposes enum aliases.
 Use `SessionParameter.REGION` and `SessionParameter.RESERVATION_ARN` as

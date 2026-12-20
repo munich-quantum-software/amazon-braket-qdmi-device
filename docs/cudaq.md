@@ -46,37 +46,36 @@ To run on a QPU, replace `amazon.braket.sv1` with its catalogue ID. Check the
 device's availability and pricing first.
 
 Braket writes results to the standard regional S3 bucket by default. To use an
-existing [result destination](configuration.md#s3-result-destination), pass
-`job_custom1="s3://my-bucket/my-prefix"` to `set_target`. The AWS identity that
-runs the job needs access to that location.
+existing [result destination](configuration.md#s3-result-destination), pass its
+URI as a job parameter. Your AWS identity needs access to that location.
+
+```python
+from amazon.braket.qdmi import job_parameters
+
+parameters = job_parameters(output_s3_uri="s3://my-bucket/my-prefix")
+set_target("amazon.braket.sv1", job_parameters=parameters)
+```
 
 ## Use a reservation
 
-With the standard CUDA-Q wheel, pass your reservation ARN when you select the
-reserved QPU. Replace `device_id` with its catalogue ID and `reservation_arn`
-with the ARN for that device and Region.
+With the standard wheel, [open a session](configuration.md#reuse-a-session) for
+the reserved QPU. Use its catalogue ID and the reservation ARN for that device
+and Region.
 
 ```python
-from amazon.braket.qdmi.constants import SessionParameter
+from amazon.braket.qdmi import open_device
 
-set_target(
-    device_id,
-    session_parameters={
-        "custom_parameters": {SessionParameter.RESERVATION_ARN: reservation_arn},
-    },
-)
+device = open_device(device_id, reservation_arn=reservation_arn)
+set_target(device)
 ```
 
-Jobs submitted through this session inherit the reservation.
+Jobs submitted through this session inherit the reservation. To also override
+the S3 destination, use `set_target(device, job_parameters=parameters)`.
 
 ## Set a request timeout
 
-With the standard CUDA-Q wheel, you can limit each request to 30 seconds.
-
-```python
-set_target("amazon.braket.sv1", session_parameters={"request_timeout_ms": 30_000})
-```
-
-With the native QDMI target, set the timeout in the device manifest. See
-[CUDA-Q in MQT Core](https://mqt.readthedocs.io/projects/core/latest/qdmi/cudaq.html#set-session-and-job-parameters)
-for session and job parameters.
+With the standard wheel, set `request_timeout_ms` when you
+[open the device](configuration.md#reuse-a-session) or pass it in
+[`session_parameters`](https://mqt.readthedocs.io/projects/core/latest/qdmi/cudaq.html#set-session-and-job-parameters)
+when selecting a device by ID. The native target reads the timeout from the
+device manifest.

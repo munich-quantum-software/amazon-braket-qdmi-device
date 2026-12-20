@@ -35,7 +35,9 @@ Region for each named simulator or QPU.
 
 To try your SDK locally without an account, follow the
 [MQT Core 4.3 SDK guides](https://mqt.readthedocs.io/projects/core/latest/qdmi/index.html#sdk-adapters)
-and run the Bell circuit on the DDSIM simulator.
+and run the Bell circuit on the DDSIM simulator. If you already have an open
+Amazon Braket device, you can
+[reuse its session](configuration.md#reuse-a-session) when switching SDKs.
 
 ## Where to start
 

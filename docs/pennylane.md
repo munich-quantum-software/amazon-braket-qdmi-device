@@ -56,6 +56,10 @@ Both forms accept `device_arn`, `region`, and `reservation_arn`. To use an
 existing [S3 destination](configuration.md#s3-result-destination), pass
 `s3_destination_folder=("bucket", "prefix")`.
 
+The Amazon Braket plugin opens a new session. To
+[reuse an open device](configuration.md#reuse-a-session), use MQT Core's generic
+`QDMIDevice`.
+
 ## Run a QNode
 
 This QNode submits one 1,000-shot SV1 task. AWS charges apply.
