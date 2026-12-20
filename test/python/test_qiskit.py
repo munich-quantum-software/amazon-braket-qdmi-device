@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from types import SimpleNamespace
+from typing import assert_type
 from unittest.mock import Mock
 
 import pytest
@@ -37,7 +38,7 @@ from mqt.core.mlir import (
 )
 from mqt.core.plugins.qiskit import QDMIProvider
 from mqt.core.plugins.qiskit.exceptions import CircuitValidationError
-from mqt.core.qdmi import ProgramFormat, builtin_driver
+from mqt.core.qdmi import CustomSessionParameter, ProgramFormat, builtin_driver
 from qiskit import ClassicalRegister, QuantumCircuit
 from qiskit.circuit import Gate
 
@@ -98,8 +99,11 @@ def test_empty_catalogue_overrides(open_device: Mock) -> None:
 def test_backend_from_device_id() -> None:
     """The inherited factory reuses the device and associates the provider."""
     provider = QDMIProvider()
-    backend = AmazonBraketBackend.from_device_id("mqt.ddsim.default", provider=provider)
-    assert isinstance(backend, AmazonBraketBackend)
+    backend = AmazonBraketBackend.from_device_id(
+        "mqt.ddsim.default", provider=provider, custom_parameters={CustomSessionParameter.CUSTOM1: "2"}
+    )
+    assert_type(backend, AmazonBraketBackend)
+    assert backend.options.output_s3_uri is None
     assert backend.provider is provider
     assert backend.device_id == backend.device.id == "mqt.ddsim.default"
 

@@ -47,13 +47,17 @@ backend = AmazonBraketBackend(
 )
 ```
 
-To [reuse an open device](configuration.md#reuse-a-session), pass
-`AmazonBraketBackend(device=device)` and omit the connection settings.
-`backend.device_id` reports the ID of the open device. To open a new session
-with
+If you have
 [MQT Core session settings](https://mqt.readthedocs.io/projects/core/latest/qdmi/driver.html#set-session-parameters),
 use
-`AmazonBraketBackend.from_device_id(device_id, session_parameters=settings)`.
+`AmazonBraketBackend.from_device_id(device_id, session_parameters=settings)`. To
+[reuse an open device](configuration.md#reuse-a-session), pass
+`AmazonBraketBackend(device=device)` and omit the connection settings.
+
+In both cases, `backend.device_id` identifies the open device. Use
+`backend.set_options(output_s3_uri=uri)` to
+[choose the S3 destination](#override-the-result-destination) for subsequent
+jobs.
 
 ## Compile and execute
 
