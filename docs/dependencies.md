@@ -12,17 +12,16 @@ Python or MQT Core. AWS credentials and connection settings are described in
 The base package requires Python 3.11.5 or later. Choose the integration for
 your [SDK](index.md#choose-your-sdk).
 
-| Extra        | Dependencies                    | Purpose                     |
-| ------------ | ------------------------------- | --------------------------- |
-| `qiskit`     | MQT Core with Qiskit            | Compile and submit circuits |
-| `pennylane2` | MQT Core with PennyLane 2       | Run finite-shot QNodes      |
-| `pennylane`  | MQT Core with PennyLane Classic | Run finite-shot QNodes      |
+| Extra        | Dependencies                    | Purpose                                    |
+| ------------ | ------------------------------- | ------------------------------------------ |
+| `mqt-core`   | MQT Core                        | Open devices and submit QDMI jobs directly |
+| `qiskit`     | MQT Core with Qiskit            | Compile and submit circuits                |
+| `pennylane2` | MQT Core with PennyLane 2       | Run finite-shot QNodes                     |
+| `pennylane`  | MQT Core with PennyLane Classic | Run finite-shot QNodes                     |
+| `cudaq`      | MQT Core with CUDA-Q            | Sample kernels                             |
 
 Dependency versions are declared in
 [`pyproject.toml`](https://github.com/munich-quantum-software/amazon-braket-qdmi-device/blob/main/pyproject.toml).
-
-For [CUDA-Q](cudaq.md), install `mqt-core[cudaq]>=4.3` alongside
-`amazon-braket-qdmi`.
 
 ## Build dependencies
 

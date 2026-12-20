@@ -39,7 +39,7 @@ def test_base_package_without_optional_dependencies() -> None:
     """Expose the provider helpers without loading MQT Core or an SDK."""
     script = """
 import sys
-for name in ("mqt", "qiskit", "pennylane", "pennylane2"):
+for name in ("mqt", "cudaq", "qiskit", "pennylane", "pennylane2"):
     sys.modules[name] = None
 from amazon.braket.qdmi import job_parameters, open_device
 assert callable(open_device)

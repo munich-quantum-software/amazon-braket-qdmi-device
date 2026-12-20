@@ -12,6 +12,9 @@ releases may include breaking changes.
 
 ### Added
 
+- 📦 Install CUDA-Q with `amazon-braket-qdmi[cudaq]` or use
+  `amazon-braket-qdmi[mqt-core]` for direct QDMI access ([#378])
+  ([**@burgholzer**])
 - ✨ Set a timeout for individual Braket, S3, and STS requests with the QDMI
   session parameter `request_timeout_ms` ([#375]) ([**@burgholzer**])
 - ✨ Support PennyLane 2 alongside PennyLane Classic ([#368])
@@ -335,6 +338,7 @@ _This is the initial release of the `amazon-braket-qdmi-device` project._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#378]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/378
 [#375]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/375
 [#368]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/368
 [#365]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/365

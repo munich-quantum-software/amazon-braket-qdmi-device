@@ -13,7 +13,7 @@ QDMI and Amazon Braket use related terminology at different abstraction levels:
 | --------- | -------------------------------------- | ---------------------------------------------------- |
 | Device    | Device                                 | Quantum processor or simulator                       |
 | Session   | Braket client and device configuration | Connection and capability context                    |
-| Job       | QuantumTask                            | Execution of one circuit with a specified shot count |
+| Job       | QuantumTask                            | One circuit or a ProgramSet with a shared shot count |
 
 Amazon Braket Hybrid Jobs, pulse-level programs, and non-gate-model devices are
 not exposed by this implementation.

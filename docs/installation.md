@@ -19,6 +19,9 @@ uv pip install amazon-braket-qdmi
 [Choose your SDK](index.md#choose-your-sdk) for the installation commands for
 Qiskit, PennyLane, and CUDA-Q.
 
+For direct access to QDMI from Python, install `amazon-braket-qdmi[mqt-core]`.
+Each SDK extra already includes MQT Core.
+
 ## Check the installation
 
 Run `amazon-braket-qdmi --catalog_path` to locate the installed manifest. With

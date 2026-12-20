@@ -60,6 +60,8 @@ name = "Lukas Burgholzer"
 email = "lukas@mq.sc"
 
 [project.optional-dependencies]
+cudaq = [ "mqt-core[cudaq]>=4.3.0.dev0" ]
+mqt-core = [ "mqt-core>=4.3.0.dev0" ]
 pennylane = [
   "mqt-core[pennylane]>=4.3.0.dev0",
 ]
@@ -191,7 +193,7 @@ cache-keys = [
 [tool.uv.sources]
 amazon-braket-qdmi = { workspace = true }
 # Use typed QDMI custom parameters until MQT Core 4.3.0 is released.
-mqt-core = { git = "https://github.com/munich-quantum-toolkit/core.git", rev = "0a281afb65902a5fd9d93759329d48d945a525d8" }
+mqt-core = { git = "https://github.com/munich-quantum-toolkit/core.git", rev = "cbf3214bab80d0bed608be3869f8adb2da8160bc" }
 
 
 [tool.cibuildwheel]

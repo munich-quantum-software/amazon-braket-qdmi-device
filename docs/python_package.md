@@ -21,3 +21,9 @@ Use `amazon-braket-qdmi --version` to check the installed version.
 `amazon.braket.qdmi.open_device`. See
 [device sessions](configuration.md#device-session) for an example and
 [native job execution](usage.md) for submission and results.
+
+## Framework integrations
+
+[Choose your SDK](index.md#choose-your-sdk) to run a Qiskit circuit, execute a
+PennyLane QNode, or sample a CUDA-Q kernel. All three use the same catalogue IDs
+and [AWS credentials](configuration.md#authentication).

@@ -5,8 +5,12 @@ simulator on Amazon Braket. Then call `cudaq.sample` to run your kernel.
 
 ## Install
 
+Check
+[CUDA-Q platform support](https://mqt.readthedocs.io/projects/core/latest/qdmi/cudaq.html#install)
+before installing the extra.
+
 ```console
-uv pip install amazon-braket-qdmi "mqt-core[cudaq]>=4.3"
+uv pip install "amazon-braket-qdmi[cudaq]"
 ```
 
 [Configure AWS credentials and S3 access](configuration.md) before selecting a
@@ -46,8 +50,33 @@ existing [result destination](configuration.md#s3-result-destination), pass
 `job_custom1="s3://my-bucket/my-prefix"` to `set_target`. The AWS identity that
 runs the job needs access to that location.
 
-For a per-request timeout, use MQT Core's
-[session settings](https://mqt.readthedocs.io/projects/core/latest/qdmi/driver.html#set-session-parameters).
-See
-[CUDA-Q in MQT Core](https://mqt.readthedocs.io/projects/core/latest/qdmi/cudaq.html)
-for supported platforms, measurement order, and the native QDMI target.
+## Use a reservation
+
+With the standard CUDA-Q wheel, pass your reservation ARN when you select the
+reserved QPU. Replace `device_id` with its catalogue ID and `reservation_arn`
+with the ARN for that device and Region.
+
+```python
+from amazon.braket.qdmi.constants import SessionParameter
+
+set_target(
+    device_id,
+    session_parameters={
+        "custom_parameters": {SessionParameter.RESERVATION_ARN: reservation_arn},
+    },
+)
+```
+
+Jobs submitted through this session inherit the reservation.
+
+## Set a request timeout
+
+With the standard CUDA-Q wheel, you can limit each request to 30 seconds.
+
+```python
+set_target("amazon.braket.sv1", session_parameters={"request_timeout_ms": 30_000})
+```
+
+With the native QDMI target, set the timeout in the device manifest. See
+[CUDA-Q in MQT Core](https://mqt.readthedocs.io/projects/core/latest/qdmi/cudaq.html#set-session-and-job-parameters)
+for session and job parameters.
