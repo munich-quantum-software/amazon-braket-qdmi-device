@@ -29,6 +29,7 @@ from mqt.core.mlir import (
     CompilationOptions,
     CompilerTarget,
     MappingOptions,
+    OutputFormat,
     PayloadSpecification,
     TargetEnvironment,
     compile_program,
@@ -229,8 +230,8 @@ def test_core_sv1_phase_transport_fixture(monkeypatch: pytest.MonkeyPatch) -> No
     circuit.x(3)
     circuit.cx(3, 0)
     circuit.measure(range(4), range(4))
-    native = compile_program(
-        circuit, target=target, options=CompilationOptions(seed=7, mapping=MappingOptions(trials=1))
+    native = backend.compile(
+        circuit, output=OutputFormat.QISKIT, options=CompilationOptions(seed=7, mapping=MappingOptions(trials=1))
     )
     program = serialize_program(native, target=environment)
     assert program.payload == (Path(__file__).parent / "fixtures" / "core-sv1-phase.qasm").read_text()

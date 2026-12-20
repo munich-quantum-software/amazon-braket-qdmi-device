@@ -87,10 +87,22 @@ for the data returned by Braket.
 ## Use Qiskit primitives
 
 Use `backend.sampler()` to collect individual shots and `backend.estimator()` to
-estimate observables. Pass a Qiskit circuit prepared for the selected device to
-the primitive. Use the compiled program above with `backend.run`. See
-[MQT Core's Qiskit primitives](https://mqt.readthedocs.io/projects/core/latest/qdmi/qdmi_backend.html#use-qiskit-primitives)
-for examples and result handling.
+estimate observables. Request a Qiskit circuit when compiling for a primitive.
+The default `backend.compile` returns a program for `backend.run`.
+
+```{code-cell} ipython3
+:tags: [skip-execution]
+
+from mqt.core.mlir import OutputFormat
+
+native = backend.compile(circuit, output=OutputFormat.QISKIT)
+result = backend.sampler().run([native], shots=10).result()[0]
+print(result.join_data().get_counts())
+```
+
+See
+[MQT Core's Qiskit guide](https://mqt.readthedocs.io/projects/core/latest/qdmi/qdmi_backend.html#use-qiskit-primitives)
+for observable layouts and result handling.
 
 ## Override the result destination
 
