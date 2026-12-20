@@ -253,7 +253,11 @@ def test_samples_with_qnode_shots(monkeypatch: pytest.MonkeyPatch) -> None:
     simulator = ddsim.open_device(num_qubits=2)
     opened = Mock(return_value=simulator)
     monkeypatch.setattr("mqt.core.qdmi.builtin_driver.open_device", opened)
-    device = qp.device("amazon.braket.sv1", wires=["left", "right"])
+    original = qp.device("amazon.braket.sv1", wires=2)
+    device = qp.device("amazon.braket.default", device=original.qdmi_device, wires=["left", "right"])
+    assert device.qdmi_device is simulator
+    with pytest.raises(PennyLaneConfigurationError, match="session"):
+        AmazonBraketDevice(device=simulator, region="us-east-1")
     opened.assert_called_once_with("amazon.braket.sv1", backend=None, request_timeout_ms=None, custom_parameters=None)
     assert device.device_id == simulator.id
 

@@ -12,6 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
+- ✨ Reuse an open Amazon Braket session in PennyLane with `device=` ([#378])
+  ([**@burgholzer**])
 - 📦 Install CUDA-Q with `amazon-braket-qdmi[cudaq]` or use
   `amazon-braket-qdmi[mqt-core]` for direct QDMI access ([#378])
   ([**@burgholzer**])

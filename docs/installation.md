@@ -1,40 +1,40 @@
 # Installation
 
-See {doc}`dependencies` for native runtime, optional Python adapters, and build
-requirements.
-
-For cluster setup and job submission, use
-[MQSC Orchestrator](https://github.com/munich-quantum-software/orchestrator).
-
 ## Python package
 
-Use Python 3.11.5 or later. The Python package contains the native device
-library, public headers, CMake configuration, and the installed device
-catalogue:
+The base package requires Python 3.11.5 or later. Choose
+[Qiskit](qiskit.md#install), [PennyLane](pennylane.md#install), or
+[CUDA-Q](cudaq.md#install) to check platform support and install your SDK, the
+provider, and MQT Core 4.3 in one command.
+
+For direct access to QDMI from Python, install the `mqt-core` extra.
 
 ```console
-uv pip install amazon-braket-qdmi
+uv pip install "amazon-braket-qdmi[mqt-core]"
 ```
 
-[Choose your SDK](index.md#choose-your-sdk) for the installation commands for
-Qiskit, PennyLane, and CUDA-Q.
+If you only need the native library, headers, CMake files, and device catalogue,
+install `amazon-braket-qdmi` without extras.
 
-For direct access to QDMI from Python, install `amazon-braket-qdmi[mqt-core]`.
-Each SDK extra already includes MQT Core.
+See [Dependencies](dependencies.md) for native libraries and build requirements.
+For cluster setup, see
+[MQSC Orchestrator](https://github.com/munich-quantum-software/orchestrator).
 
 ## Check the installation
 
-Run `amazon-braket-qdmi --catalog_path` to locate the installed manifest. With
-MQT Core 4.3 installed in the same environment, you can also list
-[configured devices](device_catalog.md) without credentials or network access.
+Run `amazon-braket-qdmi --catalog_path` to locate the installed
+[device catalogue](device_catalog.md). This works with the base package.
+
+With MQT Core 4.3 in the same environment, you can also list device IDs without
+credentials or network access.
 
 ```console
 mqt-core compile --qdmi-list-devices
 ```
 
-Look for `amazon.braket.sv1`. A listed ID tells you that the driver found a
-definition. [Configure access](configuration.md) before opening a remote device.
-If the ID is missing, see [Troubleshooting](troubleshooting.md).
+If you see `amazon.braket.sv1`, the driver found the device definition.
+[Configure access](configuration.md) before opening a remote session. If the ID
+is missing, see [Troubleshooting](troubleshooting.md).
 
 ## Prebuilt C++ device
 
@@ -104,31 +104,25 @@ cmake --build build
 
 ## MQT Core integration
 
-MQT Core implements the QDMI Client Interface and loads this device library
-through its builtin driver. The C++ client requires an
-[MQT Core source installation](https://mqt.readthedocs.io/projects/core/latest/installation.html#integrating-mqt-core-into-your-project)
-with the `Development` component. The installed CMake target identifies its
-device manifest through `QDMI_MANIFEST_NAME`. The manifest contains the stable
-device IDs, symbol prefix, and relative library paths. An application can copy
-the device library and manifest beside its executable with CMake 3.28 or later.
-Use MQT Core 4.3.0 or later to read the parameter domains of native gates or
-submit jobs with a reservation ID.
+To use MQT Core's C++ wrapper,
+[build MQT Core from source](https://mqt.readthedocs.io/projects/core/latest/installation.html#integrating-mqt-core-into-your-project)
+and install the `Development` component. For an existing executable target
+`my_app`, copy the driver, device library, and manifest together.
 
 ```cmake
-find_package(mqt-core 4.3.0 CONFIG REQUIRED COMPONENTS Development)
+find_package(mqt-core 4.3 CONFIG REQUIRED COMPONENTS Development)
 find_package(amazon-braket-qdmi-device CONFIG REQUIRED)
-
-add_executable(my_app main.cpp)
 target_link_libraries(my_app PRIVATE MQT::CoreQDMI)
 mqt_copy_qdmi_runtime(my_app amazon-braket-qdmi-device)
 ```
 
-This placement is discovered automatically when the MQT Core Driver is linked
-statically into the executable. A dynamically linked Driver searches beside its
-own shared library. In that case, place the generated manifest there or register
-the definition explicitly.
+The provider target identifies the manifest through `QDMI_MANIFEST_NAME`. Keep
+the manifest beside the library when you move it. See
+[native applications](https://mqt.readthedocs.io/projects/core/latest/qdmi/configuration.html#native-applications)
+for driver discovery and runtime files.
 
-For Python, see the [package guide](python_package.md) and
+MQT Core 4.3 supports native gate parameter domains and reservation IDs. For
+Python, see the [package guide](python_package.md) and
 [device catalogue](device_catalog.md). Each named entry supplies the device ARN
 and AWS Region.
 

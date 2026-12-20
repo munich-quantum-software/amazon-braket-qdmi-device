@@ -13,16 +13,16 @@ Amazon Braket plugin supplies the device ARN and AWS Region.
 
 ## Install
 
-For PennyLane 2, install the `pennylane2` extra.
+For PennyLane 2, use CPython 3.12–3.14 without free threading. Check
+[platform support](https://mqt.readthedocs.io/projects/core/latest/qdmi/pennylane_device.html#supported-platforms-and-pennylane-classic)
+before installing the extra.
 
 ```console
 uv pip install "amazon-braket-qdmi[pennylane2]"
 ```
 
 For PennyLane Classic, install `amazon-braket-qdmi[pennylane]` and use
-`import pennylane as qp`. Both versions use the same device names. See
-[MQT Core's platform and version requirements](https://mqt.readthedocs.io/projects/core/latest/qdmi/pennylane_device.html#supported-platforms-and-pennylane-classic)
-before choosing an environment.
+`import pennylane as qp`. Both versions use the same device names.
 
 ## Configure a device
 
@@ -56,9 +56,10 @@ Both forms accept `device_arn`, `region`, and `reservation_arn`. To use an
 existing [S3 destination](configuration.md#s3-result-destination), pass
 `s3_destination_folder=("bucket", "prefix")`.
 
-The Amazon Braket plugin opens a new session. To
-[reuse an open device](configuration.md#reuse-a-session), use MQT Core's generic
-`QDMIDevice`.
+To [reuse an open device](configuration.md#reuse-a-session), pass it to
+`qp.device("amazon.braket.default", device=opened_device, wires=2)`. Omit the
+connection settings. To share the same job parameters across SDKs, use
+[MQT Core's generic `QDMIDevice`](https://mqt.readthedocs.io/projects/core/latest/qdmi/driver.html#reuse-a-device-across-sdks).
 
 ## Run a QNode
 

@@ -39,7 +39,13 @@ from S3.
 
 ## Getting Started
 
-Install the Python package and packaged native library from PyPI:
+The
+[SDK guides](https://amazon-braket-qdmi-device.readthedocs.io/stable/index.html#choose-your-sdk)
+show how to install the provider, your SDK, and
+[MQT Core 4.3](https://mqt.readthedocs.io/projects/core/latest/qdmi/index.html)
+in one command.
+
+To install the native library and device catalogue, use the base package.
 
 ```console
 uv pip install amazon-braket-qdmi
@@ -52,11 +58,6 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release
 cmake --install build --prefix /path/to/install
 ```
-
-The
-[SDK guides](https://amazon-braket-qdmi-device.readthedocs.io/stable/index.html#choose-your-sdk)
-show how to install the dependencies for your SDK and select a device with
-[MQT Core 4.3](https://mqt.readthedocs.io/projects/core/latest/qdmi/index.html).
 
 ## Where to start
 

@@ -31,6 +31,8 @@ from . import AMAZON_BRAKET_QDMI_DEVICE_ID, job_parameters, open_device
 if TYPE_CHECKING:
     from collections.abc import Hashable, Sequence
 
+    from mqt.core.qdmi import Device
+
 
 __all__ = [
     "AmazonBraketAqtIbexQ1Device",
@@ -79,6 +81,7 @@ class AmazonBraketDevice(QDMIDevice):
             generic device requires an ARN. Catalogue-specific subclasses use
             their packaged ARN when this argument is omitted.
         wires: PennyLane qubit labels or number of qubits.
+        device: An open Amazon Braket device. Omit the ARN and session settings when reusing it.
         s3_destination_folder: Optional S3 ``(bucket, prefix)``. If omitted,
             the native device uses the automatic regional result bucket.
         region: Optional AWS region override.
@@ -93,16 +96,22 @@ class AmazonBraketDevice(QDMIDevice):
         device_arn: str | None = None,
         wires: int | Sequence[Hashable] | None = None,
         *,
+        device: Device | None = None,
         s3_destination_folder: tuple[str, str] | None = None,
         region: str | None = None,
         reservation_arn: str | None = None,
         request_timeout_ms: int | None = None,
     ) -> None:
-        """Configure a fresh Amazon Braket QDMI session.
+        """Open or reuse an Amazon Braket QDMI session.
 
         Raises:
-            PennyLaneConfigurationError: If the device ARN or S3 destination is invalid.
+            PennyLaneConfigurationError: If the session settings conflict or the S3 destination is invalid.
         """
+        if device is not None and any(
+            value is not None for value in (device_arn, region, reservation_arn, request_timeout_ms)
+        ):
+            msg = "An open device cannot be combined with an ARN or session settings."
+            raise PennyLaneConfigurationError(msg)
         if device_arn is not None and not device_arn:
             msg = "Amazon Braket execution requires a non-empty device_arn."
             raise PennyLaneConfigurationError(msg)
@@ -110,13 +119,14 @@ class AmazonBraketDevice(QDMIDevice):
         s3_uri = _s3_destination_uri(s3_destination_folder)
         try:
             parameters = job_parameters(output_s3_uri=s3_uri)
-            device = open_device(
-                self.qdmi_device_id,
-                device_arn=device_arn,
-                region=region or None,
-                reservation_arn=reservation_arn or None,
-                request_timeout_ms=request_timeout_ms,
-            )
+            if device is None:
+                device = open_device(
+                    self.qdmi_device_id,
+                    device_arn=device_arn,
+                    region=region or None,
+                    reservation_arn=reservation_arn or None,
+                    request_timeout_ms=request_timeout_ms,
+                )
         except (IndexError, RuntimeError, TypeError, ValueError) as error:
             raise PennyLaneConfigurationError(str(error)) from error
 
