@@ -37,55 +37,62 @@ To try your SDK locally without an account, follow the
 [MQT Core 4.3 SDK guides](https://mqt.readthedocs.io/projects/core/latest/qdmi/index.html#sdk-adapters)
 and run the Bell circuit on the DDSIM simulator.
 
-## Documentation structure
+## Where to start
 
-- {doc}`installation` describes package and source installation, CMake
-  integration, and discovery through MQT Core.
-- {doc}`dependencies` explains native, Python adapter, and build requirements.
-- {doc}`configuration` specifies AWS authentication, device-session parameters,
-  and S3 result destinations.
-- {doc}`device_catalog` lists the installed device catalogue and explains the
-  operation capability model.
-- {doc}`slurm` documents Braket credentials and links to MQSC Orchestrator’s
-  cluster setup.
-- {doc}`usage` describes native job execution and ProgramSets.
-- {doc}`api` records the supported QDMI properties, results, and lifecycle
-  functions.
-- {doc}`development` describes offline and explicitly enabled live tests.
+| I want to…                                   | Start here                                      |
+| -------------------------------------------- | ----------------------------------------------- |
+| Install the Python package or native library | [Installation](installation.md)                 |
+| Configure AWS access and S3 storage          | [Configuration](configuration.md)               |
+| Choose a backend                             | [Device catalogue](device_catalog.md)           |
+| Check supported inputs and results           | [Capabilities and limitations](capabilities.md) |
+| Locate the installed files                   | [Python package](python_package.md)             |
+| Submit a job and retrieve results            | [Native device usage](usage.md)                 |
+| Diagnose a failure or recover a job          | [Troubleshooting](troubleshooting.md)           |
+| Run a job on a cluster                       | [Slurm integration](slurm.md)                   |
+| Build and test the provider                  | [Development and testing](development.md)       |
 
 <!-- rumdl-disable MD040 -->
 
 ```{toctree}
 :maxdepth: 1
-:caption: User guide
+:caption: User Guide
 
 installation
-dependencies
-configuration
-device_catalog
+Configuration <configuration>
+Device catalogue <device_catalog>
 qiskit
 pennylane
 cudaq
+python_package
+Native device usage <usage>
+capabilities
 slurm
-usage
-api
+troubleshooting
 ```
 
 ```{toctree}
 :maxdepth: 1
-:caption: Project information
+:caption: Developer Guide
 
-development
-support
-CHANGELOG
+dependencies
+Development and testing <development>
 ```
 
 ```{toctree}
 :maxdepth: 1
 :caption: API reference
 
+api
 C/C++ API reference <c-cpp-api>
 Python API reference <python-api/amazon/braket/qdmi/index>
+```
+
+```{toctree}
+:maxdepth: 1
+:caption: Project information
+
+CHANGELOG
+support
 ```
 
 <!-- rumdl-enable MD040 -->

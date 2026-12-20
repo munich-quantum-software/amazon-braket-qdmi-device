@@ -1,11 +1,3 @@
----
-file_format: mystnb
-kernelspec:
-  name: python3
-language_info:
-  name: python
----
-
 # Installation
 
 See {doc}`dependencies` for native runtime, optional Python adapters, and build
@@ -16,8 +8,9 @@ For cluster setup and job submission, use
 
 ## Python package
 
-The Python package contains the native device library, public headers, CMake
-configuration, and the installed device catalogue:
+Use Python 3.11.5 or later. The Python package contains the native device
+library, public headers, CMake configuration, and the installed device
+catalogue:
 
 ```console
 uv pip install amazon-braket-qdmi
@@ -26,11 +19,19 @@ uv pip install amazon-braket-qdmi
 [Choose your SDK](index.md#choose-your-sdk) for the installation commands for
 Qiskit, PennyLane, and CUDA-Q.
 
-The command-line entry point reports the installed catalogue path:
+## Check the installation
+
+Run `amazon-braket-qdmi --catalog_path` to locate the installed manifest. With
+MQT Core 4.3 installed in the same environment, you can also list
+[configured devices](device_catalog.md) without credentials or network access.
 
 ```console
-amazon-braket-qdmi --catalog_path
+mqt-core compile --qdmi-list-devices
 ```
+
+Look for `amazon.braket.sv1`. A listed ID tells you that the driver found a
+definition. [Configure access](configuration.md) before opening a remote device.
+If the ID is missing, see [Troubleshooting](troubleshooting.md).
 
 ## Prebuilt C++ device
 
@@ -124,19 +125,9 @@ statically into the executable. A dynamically linked Driver searches beside its
 own shared library. In that case, place the generated manifest there or register
 the definition explicitly.
 
-Python discovers the installed catalogue automatically. Each named simulator or
-QPU supplies the device ARN and AWS Region. The AWS SDK resolves credentials
-when MQT Core opens the device.
-
-```{code-cell} ipython3
-from mqt.core.qdmi import builtin_driver as qdmi_driver
-```
-
-```{code-cell} ipython3
-:tags: [skip-execution]
-
-device = qdmi_driver.open_device("amazon.braket.sv1")
-```
+For Python, see the [package guide](python_package.md) and
+[device catalogue](device_catalog.md). Each named entry supplies the device ARN
+and AWS Region.
 
 For a native installation outside the driver's search paths, set
 `MQT_CORE_QDMI_CONFIG_FILE` to its catalogue before opening a device. Relative

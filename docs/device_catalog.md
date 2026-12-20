@@ -1,4 +1,4 @@
-# Gate-model device catalogue
+# Device catalogue
 
 The installed catalogue contains the generic `amazon.braket.default` device and
 stable QDMI IDs for Amazon Braket gate-model QPUs and on-demand simulators. The
