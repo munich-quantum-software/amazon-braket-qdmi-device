@@ -19,13 +19,24 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import re
+import unicodedata
+from typing import TYPE_CHECKING, TypedDict
 
 if TYPE_CHECKING:
     from mqt.core.qdmi import CustomJobParameter, Device
 
 
 AMAZON_BRAKET_QDMI_DEVICE_ID = "amazon.braket.default"
+
+
+class SessionOptions(TypedDict, total=False):
+    """Connection settings accepted by the Amazon Braket adapters."""
+
+    device_arn: str | None
+    region: str | None
+    reservation_arn: str | None
+    request_timeout_ms: int | None
 
 
 def open_device(
@@ -38,16 +49,23 @@ def open_device(
 ) -> Device:
     """Open a catalogue device with optional session overrides.
 
+    Args:
+        device_id: ID from the installed Amazon Braket catalogue.
+        device_arn: Device ARN. Required for the generic device. Overrides a named entry's ARN.
+        region: AWS Region for the session.
+        reservation_arn: Session reservation. Pass ``reservation_id`` to override it for one job.
+        request_timeout_ms: Timeout in milliseconds for each AWS request.
+
     Returns:
         The selected Amazon Braket device.
 
     Raises:
-        ValueError: If the generic device has no ARN.
+        ValueError: If the generic device has no ARN or an explicit ARN is empty.
     """
     from mqt.core.qdmi import builtin_driver  # ruff: ignore[import-outside-top-level] - MQT Core is optional.
 
-    if device_id == AMAZON_BRAKET_QDMI_DEVICE_ID and not device_arn:
-        msg = "The generic Amazon Braket device requires a non-empty device_arn."
+    if not device_arn and (device_arn is not None or device_id == AMAZON_BRAKET_QDMI_DEVICE_ID):
+        msg = "Amazon Braket requires a non-empty device_arn."
         raise ValueError(msg)
 
     from .constants import SessionParameter  # ruff: ignore[import-outside-top-level] - MQT Core is optional.
@@ -70,6 +88,7 @@ def job_parameters(*, output_s3_uri: str | None = None) -> dict[CustomJobParamet
 
     Raises:
         TypeError: If the override is not a string.
+        ValueError: If the URI has an invalid bucket or prefix.
     """
     if output_s3_uri is None:
         return {}
@@ -77,6 +96,32 @@ def job_parameters(*, output_s3_uri: str | None = None) -> dict[CustomJobParamet
         msg = "The Amazon Braket S3 result URI must be a string."
         raise TypeError(msg)
 
+    scheme, _, destination = output_s3_uri.partition("://")
+    bucket, _, prefix = destination.partition("/")
+    if scheme != "s3" or not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", bucket) or ".." in bucket:
+        msg = "Specify a valid S3 bucket in s3://bucket/prefix."
+        raise ValueError(msg)
+    if not prefix.strip("/") or any(unicodedata.category(char) == "Cc" for char in prefix):
+        msg = "The S3 result prefix must be non-empty and contain no control characters."
+        raise ValueError(msg)
+
     from .constants import JobParameter  # ruff: ignore[import-outside-top-level] - MQT Core is optional.
 
     return {JobParameter.OUTPUT_S3_URI: output_s3_uri}
+
+
+def resolve_device(device_id: str | None, device: Device | None, session: SessionOptions) -> Device:
+    """Open or reuse a device for an SDK adapter.
+
+    Returns:
+        The selected QDMI device.
+
+    Raises:
+        ValueError: If the ID or session settings conflict with an open device.
+    """
+    if device is None:
+        return open_device(AMAZON_BRAKET_QDMI_DEVICE_ID if device_id is None else device_id, **session)
+    if (device_id is not None and device_id != device.id) or any(value is not None for value in session.values()):
+        msg = "An already-open device cannot be combined with a different device ID or session settings."
+        raise ValueError(msg)
+    return device

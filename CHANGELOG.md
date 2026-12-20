@@ -36,6 +36,17 @@ releases may include breaking changes.
 
 ### Changed
 
+- 💥 Use `AmazonBraketDevice("amazon.braket.sv1", wires=2)` or
+  `qp.device("amazon.braket.sv1", wires=2)` in place of the per-device PennyLane
+  classes. Pass an explicit ARN with `device_arn=` ([#378]) ([**@burgholzer**])
+- 💥 Set the PennyLane result destination with
+  `output_s3_uri="s3://my-bucket/tasks"` instead of
+  `s3_destination_folder=("my-bucket", "tasks")`. Keep the ARN and destination
+  in your application if you need to inspect the supplied overrides ([#378])
+  ([**@burgholzer**])
+- 💥 Reject conflicting device IDs and session settings when reusing an open
+  device in Qiskit or PennyLane. Pass only `device=` to keep its settings
+  ([#378]) ([**@burgholzer**])
 - 💥 Replace the Braket device ARN selector (`BASEURL`) with the standard QDMI
   `BACKEND` session parameter ([#356]) ([**@marcelwa**], [**@burgholzer**])
 - ⬆️ Require MQT Core 4.3 or later for the Qiskit and PennyLane adapters

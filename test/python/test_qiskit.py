@@ -62,7 +62,7 @@ def test_opens_catalogue_device(open_device: Mock) -> None:
     backend = AmazonBraketBackend(
         "amazon.braket.sv1", region="eu-west-2", reservation_arn="arn:reservation", request_timeout_ms=750
     )
-    assert backend.device_id == "amazon.braket.sv1"
+    assert backend.device_id == open_device.return_value.id
     open_device.assert_called_once_with(
         "amazon.braket.sv1",
         backend=None,
@@ -74,7 +74,7 @@ def test_opens_catalogue_device(open_device: Mock) -> None:
 def test_opens_generic_device(open_device: Mock) -> None:
     """Open the generic device with an explicit ARN."""
     backend = AmazonBraketBackend(device_arn="arn:device")
-    assert backend.device_id == AMAZON_BRAKET_QDMI_DEVICE_ID
+    assert backend.device_id == open_device.return_value.id
     open_device.assert_called_once_with(
         AMAZON_BRAKET_QDMI_DEVICE_ID, backend="arn:device", request_timeout_ms=None, custom_parameters=None
     )
@@ -82,10 +82,12 @@ def test_opens_generic_device(open_device: Mock) -> None:
 
 def test_empty_catalogue_overrides(open_device: Mock) -> None:
     """Forward explicit empty connection overrides for a named Qiskit backend."""
-    AmazonBraketBackend("amazon.braket.sv1", device_arn="", region="", reservation_arn="")
+    with pytest.raises(ValueError, match="device_arn"):
+        AmazonBraketBackend("amazon.braket.sv1", device_arn="")
+    AmazonBraketBackend("amazon.braket.sv1", region="", reservation_arn="")
     open_device.assert_called_once_with(
         "amazon.braket.sv1",
-        backend="",
+        backend=None,
         request_timeout_ms=None,
         custom_parameters={SessionParameter.REGION: "", SessionParameter.RESERVATION_ARN: ""},
     )
@@ -99,7 +101,7 @@ def test_generic_device_requires_arn(open_device: Mock) -> None:
 
 
 def test_backend_from_device_id() -> None:
-    """The inherited factory passes the opened device, its ID and the provider together."""
+    """The inherited factory reuses the device and associates the provider."""
     provider = QDMIProvider()
     backend = AmazonBraketBackend.from_device_id("mqt.ddsim.default", provider=provider)
     assert isinstance(backend, AmazonBraketBackend)
@@ -112,7 +114,7 @@ def test_reuses_open_device(open_device: Mock) -> None:
     device = open_device.return_value
     backend = AmazonBraketBackend(device=device)
     assert backend.device is device
-    assert backend.device_id is None
+    assert backend.device_id == device.id
     with pytest.raises(ValueError, match="different device ID"):
         AmazonBraketBackend("amazon.braket.sv1", device=device)
     with pytest.raises(ValueError, match="cannot be combined"):
@@ -133,6 +135,8 @@ def test_job_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
     assert job.call_args.kwargs["job_parameters"] is None
     backend.run(circuit)
     assert job.call_args.kwargs["job_parameters"] == {JobParameter.OUTPUT_S3_URI: "s3://results/default"}
+    with pytest.raises(CircuitValidationError, match="bucket"):
+        backend.run(circuit, output_s3_uri="results/run")
     with pytest.raises(CircuitValidationError, match="S3 result URI must be a string"):
         backend.run(circuit, output_s3_uri=42)
 

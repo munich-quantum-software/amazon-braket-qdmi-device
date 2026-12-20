@@ -47,6 +47,14 @@ backend = AmazonBraketBackend(
 )
 ```
 
+To [reuse an open device](configuration.md#reuse-a-session), pass
+`AmazonBraketBackend(device=device)` and omit the connection settings.
+`backend.device_id` reports the ID of the open device. To open a new session
+with
+[MQT Core session settings](https://mqt.readthedocs.io/projects/core/latest/qdmi/driver.html#set-session-parameters),
+use
+`AmazonBraketBackend.from_device_id(device_id, session_parameters=settings)`.
+
 ## Compile and execute
 
 This example submits one 10-shot QuantumTask to SV1.
@@ -63,8 +71,8 @@ circuit.measure_all()
 ```{code-cell} ipython3
 :tags: [skip-execution]
 
-native = backend.compile(circuit)
-counts = backend.run(native, shots=10).result().get_counts()
+compiled = backend.compile(circuit)
+counts = backend.run(compiled, shots=10).result().get_counts()
 print(counts)
 ```
 
@@ -79,8 +87,8 @@ for the data returned by Braket.
 ## Use Qiskit primitives
 
 Use `backend.sampler()` to collect individual shots and `backend.estimator()` to
-estimate observables. Prepare native circuits for the selected device before
-submission. See
+estimate observables. Pass a Qiskit circuit prepared for the selected device to
+the primitive. Use the compiled program above with `backend.run`. See
 [MQT Core's Qiskit primitives](https://mqt.readthedocs.io/projects/core/latest/qdmi/qdmi_backend.html#use-qiskit-primitives)
 for examples and result handling.
 
@@ -93,14 +101,6 @@ a pre-provisioned destination is required. Pass `output_s3_uri` to
 `backend.set_options(output_s3_uri=uri, reservation_id=arn)` for subsequent jobs
 or pass either keyword to `backend.run` for one job. A job reservation overrides
 the session reservation.
-
-## Use an open QDMI device
-
-Pass an [open device](configuration.md#reuse-a-session) to
-`AmazonBraketBackend(device=device)` without session overrides. If you have a
-catalogue ID and MQT Core session settings, use
-`AmazonBraketBackend.from_device_id(device_id, session_parameters=settings)` to
-open a new session.
 
 See
 [MQSC Orchestrator](https://github.com/munich-quantum-software/orchestrator)

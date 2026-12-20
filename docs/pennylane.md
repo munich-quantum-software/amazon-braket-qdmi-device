@@ -54,12 +54,20 @@ device = qp.device(
 
 Both forms accept `device_arn`, `region`, and `reservation_arn`. To use an
 existing [S3 destination](configuration.md#s3-result-destination), pass
-`s3_destination_folder=("bucket", "prefix")`.
+`output_s3_uri="s3://my-bucket/my-prefix"`, the same URI you pass to Qiskit or
+`job_parameters` for CUDA-Q.
 
-To [reuse an open device](configuration.md#reuse-a-session), pass it to
-`qp.device("amazon.braket.default", device=opened_device, wires=2)`. Omit the
-connection settings. To share the same job parameters across SDKs, use
-[MQT Core's generic `QDMIDevice`](https://mqt.readthedocs.io/projects/core/latest/qdmi/driver.html#reuse-a-device-across-sdks).
+To [reuse an open session](configuration.md#reuse-a-session), pass the QDMI
+device to `qp.device("amazon.braket.default", device=opened_device, wires=2)`.
+You can also use its catalogue ID as the plugin name. Omit connection settings
+when reusing a device.
+
+For
+[compilation options](https://mqt.readthedocs.io/projects/core/latest/qdmi/pennylane_device.html#compiler-options-and-compiled-programs)
+or
+[job parameters shared across SDKs](https://mqt.readthedocs.io/projects/core/latest/qdmi/driver.html#reuse-a-device-across-sdks),
+use MQT Core's generic plugin,
+`qp.device("mqt.qdmi", device=opened_device, wires=2)`.
 
 ## Run a QNode
 

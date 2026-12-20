@@ -27,14 +27,17 @@ except ImportError as error:
     msg = "Install 'amazon-braket-qdmi[qiskit]' to use the Qiskit backend."
     raise ImportError(msg) from error
 
-from . import AMAZON_BRAKET_QDMI_DEVICE_ID, job_parameters, open_device
+from . import job_parameters
+from ._session import resolve_device
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from typing import ClassVar
+    from typing import ClassVar, Unpack
 
     from mqt.core.plugins.qiskit.provider import QDMIProvider
-    from mqt.core.qdmi import Device as QDMIDeviceHandle
+    from mqt.core.qdmi import Device
+
+    from . import SessionOptions
 
 __all__ = ["AmazonBraketBackend"]
 
@@ -48,14 +51,10 @@ class AmazonBraketBackend(QDMIBackend):
 
     Args:
         device_id: Stable ID from the packaged Amazon Braket device catalogue.
-        device: An already-open Amazon Braket QDMI device.
+        device: An open device. Omit session settings and use its ID if you supply one.
         provider: Qiskit provider associated with this backend.
-        device_arn: Optional ARN override. The generic device requires an ARN.
-        region: Optional AWS Region override.
-        reservation_arn: Session reservation ARN. Override it per job with
-            ``run(reservation_id=...)``.
-        request_timeout_ms: Timeout in milliseconds for each AWS request.
         output_s3_uri: Default S3 destination for job results.
+        **session: Connection settings accepted by :func:`amazon.braket.qdmi.open_device`.
     """
 
     _job_options: ClassVar[Mapping[str, object]] = {"output_s3_uri": None}
@@ -65,33 +64,12 @@ class AmazonBraketBackend(QDMIBackend):
         self,
         device_id: str | None = None,
         *,
-        device: QDMIDeviceHandle | None = None,
+        device: Device | None = None,
         provider: QDMIProvider | None = None,
-        device_arn: str | None = None,
-        region: str | None = None,
-        reservation_arn: str | None = None,
-        request_timeout_ms: int | None = None,
         output_s3_uri: str | None = None,
+        **session: Unpack[SessionOptions],
     ) -> None:
-        """Open the selected Amazon Braket device and adapt it for Qiskit.
-
-        Raises:
-            ValueError: If the generic device has no ARN or session settings conflict with an open device.
-        """
-        if device is None:
-            device_id = device_id or AMAZON_BRAKET_QDMI_DEVICE_ID
-            device = open_device(
-                device_id,
-                device_arn=device_arn,
-                region=region,
-                reservation_arn=reservation_arn,
-                request_timeout_ms=request_timeout_ms,
-            )
-        elif (device_id is not None and device_id != device.id) or any(
-            value is not None for value in (device_arn, region, reservation_arn, request_timeout_ms)
-        ):
-            msg = "An already-open device cannot be combined with a different device ID or session overrides."
-            raise ValueError(msg)
-        super().__init__(device=device, provider=provider, device_id=device_id)
+        """Open the selected Amazon Braket device and adapt it for Qiskit."""
+        super().__init__(device=resolve_device(device_id, device, session), provider=provider)
         if output_s3_uri is not None:
             self.set_options(output_s3_uri=output_s3_uri)
