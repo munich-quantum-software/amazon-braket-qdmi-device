@@ -128,6 +128,7 @@
 #include <numbers>
 #include <optional>
 #include <set>
+#include <shared_mutex>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -1380,7 +1381,8 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::openDeviceJob(
     uniqueJob->programSet_ = true;
   }
   uniqueJob->programs_.resize(count);
-  uniqueJob->results_.resize(count);
+  uniqueJob->results_ =
+      std::vector<AMAZON_BRAKET_QDMI_Device_Job_impl_d::ProgramResult>(count);
   uniqueJob->status_.store(QDMI_JOB_STATUS_SUBMITTED);
   QDMI_Job_Status status = QDMI_JOB_STATUS_SUBMITTED;
   if (const auto result = uniqueJob->updateFromTask(task, &status);
@@ -1417,19 +1419,21 @@ AMAZON_BRAKET_QDMI_Device_Job_impl_d::~AMAZON_BRAKET_QDMI_Device_Job_impl_d() {
   }
 }
 
-auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::startPrefetch() noexcept
-    -> void try {
+auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::startPrefetch(
+    const std::optional<size_t> programIndex) const noexcept -> void try {
   if (stopPrefetch_.stop_requested()) {
     return;
   }
-  if (!prefetchMutex_) {
-    prefetchMutex_ = std::make_shared<std::mutex>();
-  }
   static_cast<void>(session_->resultExecutor_->Submit(
-      [this, mutex = prefetchMutex_, stop = stopPrefetch_.get_token()] {
+      [this, mutex = prefetchMutex_, stop = stopPrefetch_.get_token(),
+       programIndex] {
         try {
-          const std::scoped_lock lifetimeLock(*mutex);
+          const std::shared_lock lifetimeLock(*mutex);
           if (stop.stop_requested()) {
+            return;
+          }
+          if (programIndex) {
+            static_cast<void>(fetchResultsInternal(*programIndex));
             return;
           }
           QDMI_Job_Status status = QDMI_JOB_STATUS_SUBMITTED;
@@ -1439,7 +1443,12 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::startPrefetch() noexcept
           if (status == QDMI_JOB_STATUS_DONE ||
               (programSet_ && (status == QDMI_JOB_STATUS_FAILED ||
                                status == QDMI_JOB_STATUS_CANCELED))) {
-            static_cast<void>(fetchResults());
+            if (programSet_) {
+              const std::scoped_lock lock(resultsMutex_);
+              static_cast<void>(fetchResultManifest());
+            } else {
+              static_cast<void>(fetchResultsInternal(0));
+            }
             return;
           }
           if (status == QDMI_JOB_STATUS_FAILED ||
@@ -2053,6 +2062,7 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::submit() -> QDMI_STATUS try {
         localPrograms.size());
     for (size_t i = 0; i < localPrograms.size(); ++i) {
       programs[i] = makeProgram(localPrograms[i]);
+      results_[i].submittedSource = std::move(localPrograms[i]);
     }
     Aws::Utils::Json::JsonValue header;
     header.WithString("name", "braket.ir.openqasm.program_set")
@@ -2099,6 +2109,7 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::submit() -> QDMI_STATUS try {
     }
   }
 
+  prefetchMutex_ = std::make_shared<std::shared_mutex>();
   const auto submission = std::make_shared<std::packaged_task<void()>>(
       [this, request = std::move(request)] {
         auto result = QDMI_SUCCESS;
@@ -2511,18 +2522,10 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::fetchResultManifest() const
     }
   }
   programStatuses_ = std::move(statuses);
-  return QDMI_SUCCESS;
-}
-
-auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::fetchResults() const -> QDMI_STATUS {
-  const std::scoped_lock lock(resultsMutex_);
-  if (const auto result = fetchResultManifest(); result != QDMI_SUCCESS) {
-    return result;
-  }
-  for (size_t i = 0; i < results_.size(); ++i) {
-    if (!programSet_ || programStatuses_[i] == QDMI_JOB_STATUS_DONE) {
-      if (const auto result = fetchResultsInternal(i); result != QDMI_SUCCESS) {
-        return result;
+  if (!retrieved_) {
+    for (size_t i = 0; i < programStatuses_.size(); ++i) {
+      if (programStatuses_[i] == QDMI_JOB_STATUS_DONE) {
+        startPrefetch(i);
       }
     }
   }
@@ -2531,14 +2534,19 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::fetchResults() const -> QDMI_STATUS {
 
 auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::fetchResultsInternal(
     const size_t programIndex) const -> QDMI_STATUS try {
-  if (results_[programIndex].fetched) {
+  {
+    const std::scoped_lock lock(resultsMutex_);
+    if (const auto result = fetchResultManifest(); result != QDMI_SUCCESS) {
+      return result;
+    }
+    if (programSet_ && programStatuses_[programIndex] != QDMI_JOB_STATUS_DONE) {
+      return QDMI_ERROR_BADSTATE;
+    }
+  }
+  auto& cached = results_[programIndex];
+  const std::scoped_lock lock(cached.mutex);
+  if (cached.fetched) {
     return QDMI_SUCCESS;
-  }
-  if (const auto result = fetchResultManifest(); result != QDMI_SUCCESS) {
-    return result;
-  }
-  if (programSet_ && programStatuses_[programIndex] != QDMI_JOB_STATUS_DONE) {
-    return QDMI_ERROR_BADSTATE;
   }
   auto root = resultManifest_->View();
   Aws::Utils::Json::JsonValue program;
@@ -2571,17 +2579,21 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::fetchResultsInternal(
       return result;
     }
     if (program.View().ValueExists("source")) {
-      Aws::Utils::Json::JsonValue action;
-      if (const auto result = resolveResultJson(
-              program.View().GetObject("source"), action, directory);
-          result != QDMI_SUCCESS) {
-        return result;
+      const auto sourceRef = program.View().GetObject("source");
+      if (sourceRef.IsString() && !retrieved_) {
+        source = cached.submittedSource;
+      } else {
+        Aws::Utils::Json::JsonValue action;
+        if (const auto result = resolveResultJson(sourceRef, action, directory);
+            result != QDMI_SUCCESS) {
+          return result;
+        }
+        if (!action.View().ValueExists("source") ||
+            !action.View().GetObject("source").IsString()) {
+          return QDMI_ERROR_FATAL;
+        }
+        source = action.View().GetString("source");
       }
-      if (!action.View().ValueExists("source") ||
-          !action.View().GetObject("source").IsString()) {
-        return QDMI_ERROR_FATAL;
-      }
-      source = action.View().GetString("source");
     }
     root = executable.View();
     if (!root.ValueExists("inputsIndex") ||
@@ -2596,16 +2608,19 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::fetchResultsInternal(
   }
   const auto measurements =
       amazon::braket::qdmi::parseMeasurementResults(root, source);
-  ProgramResult result;
+  std::map<std::string, size_t> counts;
+  std::string shots;
   for (const auto& measurement : measurements) {
-    if (!result.counts.empty()) {
-      result.shots += ',';
+    if (!counts.empty()) {
+      shots += ',';
     }
-    result.shots += measurement;
-    ++result.counts[measurement];
+    shots += measurement;
+    ++counts[measurement];
   }
-  result.fetched = true;
-  results_[programIndex] = std::move(result);
+  cached.counts = std::move(counts);
+  cached.shots = std::move(shots);
+  cached.submittedSource = std::string{};
+  cached.fetched = true;
   return QDMI_SUCCESS;
 } catch (...) {
   return statusFromCurrentException();
@@ -2641,8 +2656,6 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::getResults(
       return QDMI_ERROR_OUTOFRANGE;
     }
   }
-  const std::scoped_lock lock(resultsMutex_);
-
   /// Fetch results from S3 if not already done.
   QDMI_STATUS const fetchStatus = fetchResultsInternal(programIndex);
   if (fetchStatus != QDMI_SUCCESS) {

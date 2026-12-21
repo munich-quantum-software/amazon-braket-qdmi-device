@@ -96,6 +96,7 @@
 #include <new>
 #include <optional>
 #include <random>
+#include <shared_mutex>
 #include <stop_token>
 #include <string>
 #include <unordered_map>
@@ -417,13 +418,14 @@ private:
   std::string reservationArn_; // Optional - dedicate task to a reserved window
 
   std::shared_future<void> jobHandle_;
-  /// Serialize active prefetch with destruction; cancel queued work before it
-  /// accesses the job.
-  std::shared_ptr<std::mutex> prefetchMutex_;
+  /// Active workers share the lock. Destruction takes it exclusively.
+  std::shared_ptr<std::shared_mutex> prefetchMutex_;
   std::stop_source stopPrefetch_;
-  std::condition_variable_any prefetchChanged_;
+  mutable std::condition_variable_any prefetchChanged_;
   std::atomic<QDMI_STATUS> submissionError_{QDMI_SUCCESS};
   struct ProgramResult {
+    std::mutex mutex;
+    std::string submittedSource;
     std::map<std::string, size_t> counts;
     std::string shots;
     bool fetched = false;
@@ -438,10 +440,9 @@ private:
   mutable Aws::Braket::Model::GetQuantumTaskOutcomeCallable pendingPoll_;
   mutable std::mutex resultsMutex_;
 
-  auto startPrefetch() noexcept -> void;
+  auto startPrefetch(
+      std::optional<size_t> programIndex = std::nullopt) const noexcept -> void;
   auto awaitSubmission() const -> QDMI_STATUS;
-  /// Fetch and parse S3 results without holding the job's lifecycle mutex.
-  auto fetchResults() const -> QDMI_STATUS;
   auto fetchResultManifest() const -> QDMI_STATUS; ///< Requires resultsMutex_
   auto fetchResultsInternal(size_t programIndex) const -> QDMI_STATUS;
   auto readResultJson(const std::string& relativePath,
