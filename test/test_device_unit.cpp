@@ -5225,6 +5225,22 @@ TEST_F(AmazonBraketQDMILocalJobTest, ProgramSetMetadataErrorsRemainErrors) {
       QDMI_ERROR_FATAL);
   EXPECT_EQ(statuses,
             (std::array{QDMI_JOB_STATUS_RUNNING, QDMI_JOB_STATUS_RUNNING}));
+  AMAZON_BRAKET_QDMI_device_job_free(job);
+
+  AMAZON_BRAKET_QDMI_Device_Session_TestAccess::setS3Client(
+      session,
+      std::make_unique<StubS3Client>(StubS3Client::Configuration{
+          .resultJson =
+              R"({"taskMetadata":{"programMetadata":[{"executables":[{}]},{"executables":[{}]}]},"programResults":[{"executableResults":[{"inputsIndex":0.5,"measuredQubits":[0],"measurements":[[1]]}]},{}]})",
+      }));
+  ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_retrieve_device_job_by_id(
+                session, "malformed-task", &job),
+            QDMI_SUCCESS);
+  EXPECT_EQ(AMAZON_BRAKET_QDMI_device_job_get_results(
+                job, 0, QDMI_JOB_RESULT_SHOTS, 0, nullptr, nullptr),
+            QDMI_ERROR_NOTSUPPORTED);
+  AMAZON_BRAKET_QDMI_device_job_free(job);
+
   task.WithActionMetadata(Aws::Braket::Model::ActionMetadata{}
                               .WithActionType("braket.ir.openqasm.program_set")
                               .WithProgramCount(2)

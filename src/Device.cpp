@@ -2597,8 +2597,8 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::fetchResultsInternal(
       source = returnedSource;
     }
     root = executable.View();
-    if (!root.ValueExists("inputsIndex") ||
-        root.GetInteger("inputsIndex") != 0) {
+    const auto index = root.GetObject("inputsIndex");
+    if (!index.IsIntegerType() || index.AsInt64() != 0) {
       return QDMI_ERROR_NOTSUPPORTED;
     }
   }
