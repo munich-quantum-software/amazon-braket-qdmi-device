@@ -12,6 +12,11 @@ releases may include breaking changes.
 
 ### Added
 
+- ✨ Reuse an open Amazon Braket session in PennyLane with `device=` ([#378])
+  ([**@burgholzer**])
+- 📦 Install CUDA-Q with `amazon-braket-qdmi[cudaq]` or use
+  `amazon-braket-qdmi[mqt-core]` for direct QDMI access ([#378])
+  ([**@burgholzer**])
 - ✨ Set a timeout for individual Braket, S3, and STS requests with the QDMI
   session parameter `request_timeout_ms` ([#375]) ([**@burgholzer**])
 - ✨ Support PennyLane 2 alongside PennyLane Classic ([#368])
@@ -31,6 +36,17 @@ releases may include breaking changes.
 
 ### Changed
 
+- 💥 Use `AmazonBraketDevice("amazon.braket.sv1", wires=2)` or
+  `qp.device("amazon.braket.sv1", wires=2)` in place of the per-device PennyLane
+  classes. Pass an explicit ARN with `device_arn=` ([#378]) ([**@burgholzer**])
+- 💥 Set the PennyLane result destination with
+  `output_s3_uri="s3://my-bucket/tasks"` instead of
+  `s3_destination_folder=("my-bucket", "tasks")`. Keep the ARN and destination
+  in your application if you need to inspect the supplied overrides ([#378])
+  ([**@burgholzer**])
+- 💥 Reject conflicting device IDs and session settings when reusing an open
+  device in Qiskit or PennyLane. Pass only `device=` to keep its settings
+  ([#378]) ([**@burgholzer**])
 - 💥 Replace the Braket device ARN selector (`BASEURL`) with the standard QDMI
   `BACKEND` session parameter ([#356]) ([**@marcelwa**], [**@burgholzer**])
 - ⬆️ Require MQT Core 4.3 or later for the Qiskit and PennyLane adapters
@@ -42,6 +58,10 @@ releases may include breaking changes.
 
 ### Fixed
 
+- 🐛 Let the driver resolve the ARN for `amazon.braket.default` from the
+  catalogue or `AMAZON_BRAKET_DEVICE_ARN` in Python ([#378]) ([**@burgholzer**])
+- 🐛 Open a Qiskit backend with `AmazonBraketBackend.from_device_id()` ([#378])
+  ([**@burgholzer**])
 - 🐛 Ignore the size argument when probing session and job parameter support
   with a null value ([#280]) ([**@marcelwa**], [**@burgholzer**]).
 - 🐛 Return `QDMI_ERROR_BADSTATE` when submitting a job without a program or
@@ -335,6 +355,7 @@ _This is the initial release of the `amazon-braket-qdmi-device` project._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#378]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/378
 [#375]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/375
 [#368]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/368
 [#365]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/365

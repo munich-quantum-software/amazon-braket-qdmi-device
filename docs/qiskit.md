@@ -47,6 +47,18 @@ backend = AmazonBraketBackend(
 )
 ```
 
+If you have
+[MQT Core session settings](https://mqt.readthedocs.io/projects/core/latest/qdmi/driver.html#set-session-parameters),
+use
+`AmazonBraketBackend.from_device_id(device_id, session_parameters=settings)`. To
+[reuse an open device](configuration.md#reuse-a-session), pass
+`AmazonBraketBackend(device=device)` and omit the connection settings.
+
+In both cases, `backend.device_id` identifies the open device. Use
+`backend.set_options(output_s3_uri=uri)` to
+[choose the S3 destination](#override-the-result-destination) for subsequent
+jobs.
+
 ## Compile and execute
 
 This example submits one 10-shot QuantumTask to SV1.
@@ -63,8 +75,8 @@ circuit.measure_all()
 ```{code-cell} ipython3
 :tags: [skip-execution]
 
-native = backend.compile(circuit)
-counts = backend.run(native, shots=10).result().get_counts()
+compiled = backend.compile(circuit)
+counts = backend.run(compiled, shots=10).result().get_counts()
 print(counts)
 ```
 
@@ -79,10 +91,22 @@ for the data returned by Braket.
 ## Use Qiskit primitives
 
 Use `backend.sampler()` to collect individual shots and `backend.estimator()` to
-estimate observables. Prepare native circuits for the selected device before
-submission. See
-[MQT Core's Qiskit primitives](https://mqt.readthedocs.io/projects/core/latest/qdmi/qdmi_backend.html#use-qiskit-primitives)
-for examples and result handling.
+estimate observables. Request a Qiskit circuit when compiling for a primitive.
+The default `backend.compile` returns a program for `backend.run`.
+
+```{code-cell} ipython3
+:tags: [skip-execution]
+
+from mqt.core.mlir import OutputFormat
+
+native = backend.compile(circuit, output=OutputFormat.QISKIT)
+result = backend.sampler().run([native], shots=10).result()[0]
+print(result.join_data().get_counts())
+```
+
+See
+[MQT Core's Qiskit guide](https://mqt.readthedocs.io/projects/core/latest/qdmi/qdmi_backend.html#use-qiskit-primitives)
+for observable layouts and result handling.
 
 ## Override the result destination
 
@@ -93,22 +117,6 @@ a pre-provisioned destination is required. Pass `output_s3_uri` to
 `backend.set_options(output_s3_uri=uri, reservation_id=arn)` for subsequent jobs
 or pass either keyword to `backend.run` for one job. A job reservation overrides
 the session reservation.
-
-## Use an open QDMI device
-
-If you already opened a device with MQT Core, pass it to the backend without
-session overrides.
-
-```{code-cell} ipython3
-from amazon.braket.qdmi.qiskit import AmazonBraketBackend
-from amazon.braket.qdmi import open_device
-```
-
-```{code-cell} ipython3
-:tags: [skip-execution]
-
-backend = AmazonBraketBackend(device=open_device("amazon.braket.sv1"))
-```
 
 See
 [MQSC Orchestrator](https://github.com/munich-quantum-software/orchestrator)

@@ -32,13 +32,20 @@ from S3.
   results through QDMI.
 - AWS SDK credential-provider support, automatic S3 result buckets with optional
   overrides, and optional Slurm integration.
-- Qiskit, PennyLane, and CUDA-Q support through MQT Core.
+- Qiskit, PennyLane, and CUDA-Q support through
+  [MQT Core](https://mqt.readthedocs.io/projects/core/latest/qdmi/index.html).
 - Concurrent QuantumTask submission and result prefetch through bounded AWS
   request pools.
 
 ## Getting Started
 
-Install the Python package and packaged native library from PyPI:
+The
+[SDK guides](https://amazon-braket-qdmi-device.readthedocs.io/stable/index.html#choose-your-sdk)
+show how to install the provider, your SDK, and
+[MQT Core 4.3](https://mqt.readthedocs.io/projects/core/latest/qdmi/index.html)
+in one command.
+
+To install the native library and device catalogue, use the base package.
 
 ```console
 uv pip install amazon-braket-qdmi
@@ -52,24 +59,22 @@ cmake --build build --config Release
 cmake --install build --prefix /path/to/install
 ```
 
-The
-[SDK guides](https://amazon-braket-qdmi-device.readthedocs.io/stable/index.html#choose-your-sdk)
-show how to install the dependencies for your SDK and select a device with MQT
-Core 4.3.
+## Where to start
 
-## Where to Start
-
-| I want to...                             | Read...                                                                                         |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| install the package or build from source | [Installation](https://amazon-braket-qdmi-device.readthedocs.io/stable/installation.html)       |
-| configure AWS, devices, and S3           | [Configuration](https://amazon-braket-qdmi-device.readthedocs.io/stable/configuration.html)     |
-| inspect the installed device catalogue   | [Device catalogue](https://amazon-braket-qdmi-device.readthedocs.io/stable/device_catalog.html) |
-| Run a Qiskit circuit                     | [Qiskit](https://amazon-braket-qdmi-device.readthedocs.io/stable/qiskit.html)                   |
-| Execute a PennyLane QNode                | [PennyLane](https://amazon-braket-qdmi-device.readthedocs.io/stable/pennylane.html)             |
-| Sample a CUDA-Q kernel                   | [CUDA-Q](https://amazon-braket-qdmi-device.readthedocs.io/stable/cudaq.html)                    |
-| use the QDMI API and retrieve results    | [Usage](https://amazon-braket-qdmi-device.readthedocs.io/stable/usage.html)                     |
-| schedule jobs through Slurm              | [MQSC Orchestrator](https://github.com/munich-quantum-software/orchestrator)                    |
-| develop and test the provider            | [Development](https://amazon-braket-qdmi-device.readthedocs.io/stable/development.html)         |
+| I want to…                                   | Start here                                                                                                |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Install the Python package or native library | [Installation](https://amazon-braket-qdmi-device.readthedocs.io/stable/installation.html)                 |
+| Configure AWS access and S3 storage          | [Configuration](https://amazon-braket-qdmi-device.readthedocs.io/stable/configuration.html)               |
+| Choose a backend                             | [Device catalogue](https://amazon-braket-qdmi-device.readthedocs.io/stable/device_catalog.html)           |
+| Run a circuit                                | [Qiskit](https://amazon-braket-qdmi-device.readthedocs.io/stable/qiskit.html)                             |
+| Run a QNode                                  | [PennyLane](https://amazon-braket-qdmi-device.readthedocs.io/stable/pennylane.html)                       |
+| Sample a kernel                              | [CUDA-Q](https://amazon-braket-qdmi-device.readthedocs.io/stable/cudaq.html)                              |
+| Check supported inputs and results           | [Capabilities and limitations](https://amazon-braket-qdmi-device.readthedocs.io/stable/capabilities.html) |
+| Locate the installed files                   | [Python package](https://amazon-braket-qdmi-device.readthedocs.io/stable/python_package.html)             |
+| Submit a job and retrieve results            | [Native device usage](https://amazon-braket-qdmi-device.readthedocs.io/stable/usage.html)                 |
+| Diagnose a failure or recover a job          | [Troubleshooting](https://amazon-braket-qdmi-device.readthedocs.io/stable/troubleshooting.html)           |
+| Run a job on a cluster                       | [Slurm integration](https://amazon-braket-qdmi-device.readthedocs.io/stable/slurm.html)                   |
+| Build and test the provider                  | [Development and testing](https://amazon-braket-qdmi-device.readthedocs.io/stable/development.html)       |
 
 ## Contributors and Support
 

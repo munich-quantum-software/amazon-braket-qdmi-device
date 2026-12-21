@@ -21,21 +21,25 @@ from __future__ import annotations
 
 from pathlib import Path
 from types import SimpleNamespace
+from typing import assert_type
 from unittest.mock import Mock
 
 import pytest
 from mqt.core import ddsim
 from mqt.core.mlir import (
     CompilationOptions,
+    CompiledProgram,
     CompilerTarget,
     MappingOptions,
+    OutputFormat,
     PayloadSpecification,
     TargetEnvironment,
     compile_program,
     serialize_program,
 )
+from mqt.core.plugins.qiskit import QDMIProvider
 from mqt.core.plugins.qiskit.exceptions import CircuitValidationError
-from mqt.core.qdmi import ProgramFormat, builtin_driver
+from mqt.core.qdmi import CustomSessionParameter, ProgramFormat, builtin_driver
 from qiskit import ClassicalRegister, QuantumCircuit
 from qiskit.circuit import Gate
 
@@ -61,7 +65,7 @@ def test_opens_catalogue_device(open_device: Mock) -> None:
     backend = AmazonBraketBackend(
         "amazon.braket.sv1", region="eu-west-2", reservation_arn="arn:reservation", request_timeout_ms=750
     )
-    assert backend.device_id == "amazon.braket.sv1"
+    assert backend.device_id == open_device.return_value.id
     open_device.assert_called_once_with(
         "amazon.braket.sv1",
         backend=None,
@@ -70,31 +74,39 @@ def test_opens_catalogue_device(open_device: Mock) -> None:
     )
 
 
-def test_opens_generic_device(open_device: Mock) -> None:
-    """Open the generic device with an explicit ARN."""
-    backend = AmazonBraketBackend(device_arn="arn:device")
-    assert backend.device_id == AMAZON_BRAKET_QDMI_DEVICE_ID
+@pytest.mark.parametrize("arn", [None, "arn:device"])
+def test_opens_generic_device(open_device: Mock, arn: str | None) -> None:
+    """Let the driver resolve the ARN unless the caller overrides it."""
+    backend = AmazonBraketBackend(device_arn=arn)
+    assert backend.device_id == open_device.return_value.id
     open_device.assert_called_once_with(
-        AMAZON_BRAKET_QDMI_DEVICE_ID, backend="arn:device", request_timeout_ms=None, custom_parameters=None
+        AMAZON_BRAKET_QDMI_DEVICE_ID, backend=arn, request_timeout_ms=None, custom_parameters=None
     )
 
 
 def test_empty_catalogue_overrides(open_device: Mock) -> None:
     """Forward explicit empty connection overrides for a named Qiskit backend."""
-    AmazonBraketBackend("amazon.braket.sv1", device_arn="", region="", reservation_arn="")
+    with pytest.raises(ValueError, match="device_arn"):
+        AmazonBraketBackend("amazon.braket.sv1", device_arn="")
+    AmazonBraketBackend("amazon.braket.sv1", region="", reservation_arn="")
     open_device.assert_called_once_with(
         "amazon.braket.sv1",
-        backend="",
+        backend=None,
         request_timeout_ms=None,
         custom_parameters={SessionParameter.REGION: "", SessionParameter.RESERVATION_ARN: ""},
     )
 
 
-def test_generic_device_requires_arn(open_device: Mock) -> None:
-    """Reject an unconfigured generic device before opening it."""
-    with pytest.raises(ValueError, match="device_arn"):
-        AmazonBraketBackend()
-    open_device.assert_not_called()
+def test_backend_from_device_id() -> None:
+    """The inherited factory reuses the device and associates the provider."""
+    provider = QDMIProvider()
+    backend = AmazonBraketBackend.from_device_id(
+        "mqt.ddsim.default", provider=provider, custom_parameters={CustomSessionParameter.CUSTOM1: "2"}
+    )
+    assert_type(backend, AmazonBraketBackend)
+    assert backend.options.output_s3_uri is None
+    assert backend.provider is provider
+    assert backend.device_id == backend.device.id == "mqt.ddsim.default"
 
 
 def test_reuses_open_device(open_device: Mock) -> None:
@@ -102,7 +114,9 @@ def test_reuses_open_device(open_device: Mock) -> None:
     device = open_device.return_value
     backend = AmazonBraketBackend(device=device)
     assert backend.device is device
-    assert backend.device_id is None
+    assert backend.device_id == device.id
+    with pytest.raises(ValueError, match="different device ID"):
+        AmazonBraketBackend("amazon.braket.sv1", device=device)
     with pytest.raises(ValueError, match="cannot be combined"):
         AmazonBraketBackend(device=device, region="us-east-1")
     with pytest.raises(ValueError, match="cannot be combined"):
@@ -121,6 +135,8 @@ def test_job_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
     assert job.call_args.kwargs["job_parameters"] is None
     backend.run(circuit)
     assert job.call_args.kwargs["job_parameters"] == {JobParameter.OUTPUT_S3_URI: "s3://results/default"}
+    with pytest.raises(CircuitValidationError, match="bucket"):
+        backend.run(circuit, output_s3_uri="results/run")
     with pytest.raises(CircuitValidationError, match="S3 result URI must be a string"):
         backend.run(circuit, output_s3_uri=42)
 
@@ -128,7 +144,6 @@ def test_job_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_core_measure_all_transport_fixture() -> None:
     """Keep the native transport fixture tied to real MQT Core compiler output."""
     target = CompilerTarget(
-        "native fixture",
         [CompilerTarget.Site(site) for site in (1, 2, 5)],
         connectivity=CompilerTarget.Connectivity.all_to_all(),
         native_operations=CompilerTarget.NativeOperations([
@@ -141,14 +156,13 @@ def test_core_measure_all_transport_fixture() -> None:
     circuit.rx(1.0, 0)
     circuit.cz(0, 1)
     circuit.measure_all()
-    native = compile_program(
+    environment = TargetEnvironment(target, PayloadSpecification.from_program_format(ProgramFormat.QASM3))
+    program = compile_program(
         circuit,
-        target=target,
+        target=environment,
         options=CompilationOptions(seed=7, mapping=MappingOptions(trials=1)),
     )
-    program = serialize_program(
-        native, target=TargetEnvironment(target, PayloadSpecification.from_program_format(ProgramFormat.QASM3))
-    )
+    assert isinstance(program, CompiledProgram)
     # Also submitted through the actual C++ transport in test_device_unit.cpp.
     fixtures = Path(__file__).parent / "fixtures"
     assert program.payload == (fixtures / "core-native.qasm").read_text()
@@ -156,9 +170,7 @@ def test_core_measure_all_transport_fixture() -> None:
     partial.append(Gate("prx", 1, [1.0, 0.0]), [1])
     partial.cz(1, 2)
     partial.measure(5, 1)
-    program = serialize_program(
-        partial, target=TargetEnvironment(target, PayloadSpecification.from_program_format(ProgramFormat.QASM3))
-    )
+    program = serialize_program(partial, target=environment)
     assert program.payload == (fixtures / "core-partial.qasm").read_text()
     assert program.result_layout is not None
     assert program.result_layout.decode_bits("1") == "010"
@@ -167,9 +179,7 @@ def test_core_measure_all_transport_fixture() -> None:
     permuted.add_register(ClassicalRegister(3, "out"))
     permuted.measure(5, 0)
     permuted.measure(1, 2)
-    program = serialize_program(
-        permuted, target=TargetEnvironment(target, PayloadSpecification.from_program_format(ProgramFormat.QASM3))
-    )
+    program = serialize_program(permuted, target=environment)
     assert program.payload == (fixtures / "core-permuted.qasm").read_text()
     assert program.result_layout is not None
     assert program.result_layout.decode_bits("10") == "001"
@@ -177,9 +187,7 @@ def test_core_measure_all_transport_fixture() -> None:
     constant = QuantumCircuit(6, 4)
     constant.append(Gate("prx", 1, [1.0, 0.0]), [1])
     constant.cz(1, 2)
-    program = serialize_program(
-        constant, target=TargetEnvironment(target, PayloadSpecification.from_program_format(ProgramFormat.QASM3))
-    )
+    program = serialize_program(constant, target=environment)
     assert program.payload == (fixtures / "core-constant.qasm").read_text()
     assert program.result_layout is None
     assert program.result_width == 4
@@ -191,8 +199,7 @@ def test_core_sv1_phase_transport_fixture(monkeypatch: pytest.MonkeyPatch) -> No
     # unitary is not needed by this compiler target.
     names = ("h", "cnot", "rx", "ry", "rz", "measure", "gphase")
     target = CompilerTarget(
-        "SV1 fixture",
-        [CompilerTarget.Site(site) for site in range(4)],
+        4,
         connectivity=CompilerTarget.Connectivity.all_to_all(),
         native_operations=CompilerTarget.NativeOperations([
             CompilerTarget.OperationCapability(
@@ -213,10 +220,10 @@ def test_core_sv1_phase_transport_fixture(monkeypatch: pytest.MonkeyPatch) -> No
     circuit.x(3)
     circuit.cx(3, 0)
     circuit.measure(range(4), range(4))
-    native = compile_program(
-        circuit, target=target, options=CompilationOptions(seed=7, mapping=MappingOptions(trials=1))
+    native = backend.compile(
+        circuit, output=OutputFormat.QISKIT, options=CompilationOptions(seed=7, mapping=MappingOptions(trials=1))
     )
-    program = serialize_program(native, target=environment)
+    program = serialize_program(native, target=backend.target_environment)
     assert program.payload == (Path(__file__).parent / "fixtures" / "core-sv1-phase.qasm").read_text()
 
 

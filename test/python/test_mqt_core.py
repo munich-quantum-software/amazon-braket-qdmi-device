@@ -53,7 +53,8 @@ def test_request_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("NO_PROXY", "127.0.0.1")
     with socket.create_server(("127.0.0.1", 0)) as server:
         monkeypatch.setenv("AWS_ENDPOINT_URL_BRAKET", f"http://127.0.0.1:{server.getsockname()[1]}")
-        device = open_device("amazon.braket.sv1", request_timeout_ms=200)
+        monkeypatch.setenv("AMAZON_BRAKET_DEVICE_ARN", "arn:aws:braket:::device/quantum-simulator/amazon/sv1")
+        device = open_device(request_timeout_ms=200)
         start = time.monotonic()
         with pytest.raises(RuntimeError) as error:
             device.retrieve_job_by_id("test")

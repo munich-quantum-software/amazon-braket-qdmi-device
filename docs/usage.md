@@ -73,9 +73,11 @@ submission when any of these checks fails:
 - For several programs, the count does not exceed `maximumExecutables`, and the
   total shots lie between `minimumTotalShots` and `maximumTotalShots`.
 
-MQT Core's Qiskit and PennyLane adapters check whether a group fits and split it
-into smaller jobs when needed. Different shot counts or formats also use
-separate jobs.
+When you submit several circuits with [Qiskit](qiskit.md) or
+[PennyLane](pennylane.md), MQT Core checks whether the group fits and splits it
+into smaller jobs when needed. Different shot counts or formats require separate
+jobs. The [CUDA-Q example](cudaq.md#sample-a-kernel) samples one kernel per
+call, so each call submits a separate QuantumTask.
 
 For direct QDMI use, pass the ordered program pointers and sizes to
 `AMAZON_BRAKET_QDMI_device_job_set_programs`. A null program-pointer array

@@ -19,6 +19,7 @@
 
 from __future__ import annotations
 
+import json
 from importlib.util import find_spec
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
@@ -33,20 +34,9 @@ else:
 from mqt.core import ddsim
 from mqt.core.plugins.pennylane import PennyLaneConfigurationError, QDMIDevice
 
-from amazon.braket.qdmi import AMAZON_BRAKET_QDMI_DEVICE_ID
+from amazon.braket.qdmi import AMAZON_BRAKET_QDMI_CATALOG_PATH, AMAZON_BRAKET_QDMI_DEVICE_ID
 from amazon.braket.qdmi.constants import JobParameter, SessionParameter
-from amazon.braket.qdmi.pennylane import (
-    AmazonBraketAqtIbexQ1Device,
-    AmazonBraketDevice,
-    AmazonBraketDM1Device,
-    AmazonBraketIonQForte1Device,
-    AmazonBraketIonQForteEnterprise1Device,
-    AmazonBraketIQMEmeraldDevice,
-    AmazonBraketIQMGarnetDevice,
-    AmazonBraketRigettiAnkaa3Device,
-    AmazonBraketRigettiCepheus1108QDevice,
-    AmazonBraketSV1Device,
-)
+from amazon.braket.qdmi.pennylane import AmazonBraketDevice
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -87,10 +77,10 @@ def test_configures_explicit_qdmi_parameters(
     device_configuration: list[tuple[str, Mapping[str, object], QDMIJobParameters]],
 ) -> None:
     """Translate explicit Braket options to QDMI session and job fields."""
-    device = AmazonBraketDevice(
-        "arn:aws:braket:::device/quantum-simulator/amazon/sv1",
+    AmazonBraketDevice(
+        device_arn="arn:aws:braket:::device/quantum-simulator/amazon/sv1",
         wires=4,
-        s3_destination_folder=("results", "/qaoa/run/"),
+        output_s3_uri="s3://results/qaoa/run",
         region="eu-west-2",
         reservation_arn="arn:aws:braket:reservation/test",
         request_timeout_ms=750,
@@ -110,19 +100,13 @@ def test_configures_explicit_qdmi_parameters(
             {JobParameter.OUTPUT_S3_URI: "s3://results/qaoa/run"},
         )
     ]
-    assert device.device_arn is not None
-    assert device.device_arn.endswith("/amazon/sv1")
-    assert device.s3_destination_folder == ("results", "/qaoa/run/")
 
 
-@pytest.mark.parametrize("optional_override", [None, ""])
 def test_uses_native_configuration_fallbacks(
     device_configuration: list[tuple[str, Mapping[str, object], QDMIJobParameters]],
-    optional_override: str | None,
 ) -> None:
-    """Leave AWS credentials, Region, reservation, and S3 fallback to the native device."""
-    device = AmazonBraketDevice("arn:device", wires=2, region=optional_override, reservation_arn=optional_override)
-
+    """Leave Region, reservation, and S3 defaults to the native device."""
+    AmazonBraketDevice(device_arn="arn:device", wires=2)
     assert device_configuration == [
         (
             AMAZON_BRAKET_QDMI_DEVICE_ID,
@@ -130,41 +114,35 @@ def test_uses_native_configuration_fallbacks(
             {},
         )
     ]
-    assert device.s3_destination_folder is None
 
 
 @pytest.mark.parametrize(
-    ("device_arn", "destination", "match"),
+    ("destination", "match"),
     [
-        ("", ("results", "run"), "device_arn"),
-        ("arn:device", ("", "run"), "bucket"),
-        ("arn:device", ("ab", "run"), "bucket"),
-        ("arn:device", ("Results", "run"), "bucket"),
-        ("arn:device", ("s3://results", "run"), "bucket"),
-        ("arn:device", ("results..archive", "run"), "bucket"),
-        ("arn:device", ("results", "/"), "prefix"),
-        ("arn:device", ("results", "run\nnext"), "prefix"),
+        ("s3:///run", "bucket"),
+        ("s3://ab/run", "bucket"),
+        ("s3://Results/run", "bucket"),
+        ("s3://results..archive/run", "bucket"),
+        ("s3://results/", "prefix"),
+        ("s3://results/run\nnext", "prefix"),
     ],
 )
 def test_rejects_invalid_configuration(
     device_configuration: list[tuple[str, Mapping[str, object], QDMIJobParameters]],
-    device_arn: str,
-    destination: tuple[str, str],
+    destination: str,
     match: str,
 ) -> None:
-    """Reject invalid explicit configuration before opening the native device."""
+    """Reject invalid S3 destinations before opening the native device."""
     with pytest.raises(PennyLaneConfigurationError, match=match):
-        AmazonBraketDevice(device_arn, wires=2, s3_destination_folder=destination)
+        AmazonBraketDevice(device_arn="arn:device", wires=2, output_s3_uri=destination)
     assert not device_configuration
 
 
 def test_missing_generic_arn_is_a_configuration_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A missing ARN must fail before contacting AWS."""
-    opened = Mock()
-    monkeypatch.setattr("mqt.core.qdmi.builtin_driver.open_device", opened)
-    with pytest.raises(PennyLaneConfigurationError, match="device_arn"):
+    """Report a missing device ARN as a PennyLane configuration error."""
+    monkeypatch.delenv("AMAZON_BRAKET_DEVICE_ARN", raising=False)
+    with pytest.raises(PennyLaneConfigurationError):
         AmazonBraketDevice()
-    opened.assert_not_called()
 
 
 def test_catalogue_device_rejects_empty_arn(
@@ -172,7 +150,7 @@ def test_catalogue_device_rejects_empty_arn(
 ) -> None:
     """Require a non-empty ARN when overriding a PennyLane catalogue device."""
     with pytest.raises(PennyLaneConfigurationError, match="device_arn"):
-        AmazonBraketSV1Device(device_arn="")
+        qp.device("amazon.braket.sv1", device_arn="")
     assert not device_configuration
 
 
@@ -190,48 +168,33 @@ def test_stable_pennylane_entry_point(
     assert device_configuration
 
 
-@pytest.mark.parametrize(
-    ("device_id", "device_type"),
-    [
-        ("amazon.braket.aqt.ibex-q1", AmazonBraketAqtIbexQ1Device),
-        ("amazon.braket.ionq.forte-1", AmazonBraketIonQForte1Device),
-        ("amazon.braket.ionq.forte-enterprise-1", AmazonBraketIonQForteEnterprise1Device),
-        ("amazon.braket.iqm.garnet", AmazonBraketIQMGarnetDevice),
-        ("amazon.braket.iqm.emerald", AmazonBraketIQMEmeraldDevice),
-        ("amazon.braket.rigetti.ankaa-3", AmazonBraketRigettiAnkaa3Device),
-        ("amazon.braket.rigetti.cepheus-1-108q", AmazonBraketRigettiCepheus1108QDevice),
-        ("amazon.braket.sv1", AmazonBraketSV1Device),
-        ("amazon.braket.dm1", AmazonBraketDM1Device),
-    ],
-)
 def test_catalogue_pennylane_entry_points(
     device_configuration: list[tuple[str, Mapping[str, object], QDMIJobParameters]],
-    device_id: str,
-    device_type: type[AmazonBraketDevice],
 ) -> None:
-    """Construct every concrete catalogue entry without repeating its ARN."""
-    device = qp.device(device_id, wires=2)
-
-    assert isinstance(device, device_type)
-    assert device.device_arn is None
-    assert device_configuration == [
-        (device_id, {"backend": None, "request_timeout_ms": None, "custom_parameters": None}, {})
-    ]
+    """Let the driver resolve the ARN for every PennyLane entry point."""
+    for entry in json.loads(AMAZON_BRAKET_QDMI_CATALOG_PATH.read_text())["qdmi"]["devices"]:
+        device_id = entry["id"]
+        assert isinstance(qp.device(device_id, wires=2), AmazonBraketDevice)
+        assert device_configuration[-1] == (
+            device_id,
+            {"backend": None, "request_timeout_ms": None, "custom_parameters": None},
+            {},
+        )
 
 
 def test_overrides_catalogue_configuration(
     device_configuration: list[tuple[str, Mapping[str, object], QDMIJobParameters]],
 ) -> None:
     """Override catalogue defaults through the same provider-specific options."""
-    device = AmazonBraketSV1Device(
-        "arn:override",
+    qp.device(
+        "amazon.braket.sv1",
+        device_arn="arn:override",
         wires=2,
         region="eu-west-2",
         reservation_arn="arn:reservation",
-        s3_destination_folder=("results", "run"),
+        output_s3_uri="s3://results/run",
     )
 
-    assert device.device_arn == "arn:override"
     assert device_configuration == [
         (
             "amazon.braket.sv1",
@@ -253,7 +216,13 @@ def test_samples_with_qnode_shots(monkeypatch: pytest.MonkeyPatch) -> None:
     simulator = ddsim.open_device(num_qubits=2)
     opened = Mock(return_value=simulator)
     monkeypatch.setattr("mqt.core.qdmi.builtin_driver.open_device", opened)
-    device = qp.device("amazon.braket.sv1", wires=["left", "right"])
+    original = qp.device("amazon.braket.sv1", wires=2)
+    device = qp.device("amazon.braket.default", device=original.qdmi_device, wires=["left", "right"])
+    assert device.qdmi_device is simulator
+    with pytest.raises(PennyLaneConfigurationError, match="different device ID"):
+        qp.device("amazon.braket.sv1", device=simulator)
+    with pytest.raises(PennyLaneConfigurationError, match="session"):
+        AmazonBraketDevice(device=simulator, region="us-east-1")
     opened.assert_called_once_with("amazon.braket.sv1", backend=None, request_timeout_ms=None, custom_parameters=None)
     assert device.device_id == simulator.id
 
