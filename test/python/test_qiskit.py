@@ -28,6 +28,7 @@ import pytest
 from mqt.core import ddsim
 from mqt.core.mlir import (
     CompilationOptions,
+    CompiledProgram,
     CompilerTarget,
     MappingOptions,
     OutputFormat,
@@ -143,7 +144,6 @@ def test_job_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_core_measure_all_transport_fixture() -> None:
     """Keep the native transport fixture tied to real MQT Core compiler output."""
     target = CompilerTarget(
-        "native fixture",
         [CompilerTarget.Site(site) for site in (1, 2, 5)],
         connectivity=CompilerTarget.Connectivity.all_to_all(),
         native_operations=CompilerTarget.NativeOperations([
@@ -156,14 +156,13 @@ def test_core_measure_all_transport_fixture() -> None:
     circuit.rx(1.0, 0)
     circuit.cz(0, 1)
     circuit.measure_all()
-    native = compile_program(
+    environment = TargetEnvironment(target, PayloadSpecification.from_program_format(ProgramFormat.QASM3))
+    program = compile_program(
         circuit,
-        target=target,
+        target=environment,
         options=CompilationOptions(seed=7, mapping=MappingOptions(trials=1)),
     )
-    program = serialize_program(
-        native, target=TargetEnvironment(target, PayloadSpecification.from_program_format(ProgramFormat.QASM3))
-    )
+    assert isinstance(program, CompiledProgram)
     # Also submitted through the actual C++ transport in test_device_unit.cpp.
     fixtures = Path(__file__).parent / "fixtures"
     assert program.payload == (fixtures / "core-native.qasm").read_text()
@@ -171,9 +170,7 @@ def test_core_measure_all_transport_fixture() -> None:
     partial.append(Gate("prx", 1, [1.0, 0.0]), [1])
     partial.cz(1, 2)
     partial.measure(5, 1)
-    program = serialize_program(
-        partial, target=TargetEnvironment(target, PayloadSpecification.from_program_format(ProgramFormat.QASM3))
-    )
+    program = serialize_program(partial, target=environment)
     assert program.payload == (fixtures / "core-partial.qasm").read_text()
     assert program.result_layout is not None
     assert program.result_layout.decode_bits("1") == "010"
@@ -182,9 +179,7 @@ def test_core_measure_all_transport_fixture() -> None:
     permuted.add_register(ClassicalRegister(3, "out"))
     permuted.measure(5, 0)
     permuted.measure(1, 2)
-    program = serialize_program(
-        permuted, target=TargetEnvironment(target, PayloadSpecification.from_program_format(ProgramFormat.QASM3))
-    )
+    program = serialize_program(permuted, target=environment)
     assert program.payload == (fixtures / "core-permuted.qasm").read_text()
     assert program.result_layout is not None
     assert program.result_layout.decode_bits("10") == "001"
@@ -192,9 +187,7 @@ def test_core_measure_all_transport_fixture() -> None:
     constant = QuantumCircuit(6, 4)
     constant.append(Gate("prx", 1, [1.0, 0.0]), [1])
     constant.cz(1, 2)
-    program = serialize_program(
-        constant, target=TargetEnvironment(target, PayloadSpecification.from_program_format(ProgramFormat.QASM3))
-    )
+    program = serialize_program(constant, target=environment)
     assert program.payload == (fixtures / "core-constant.qasm").read_text()
     assert program.result_layout is None
     assert program.result_width == 4
@@ -206,8 +199,7 @@ def test_core_sv1_phase_transport_fixture(monkeypatch: pytest.MonkeyPatch) -> No
     # unitary is not needed by this compiler target.
     names = ("h", "cnot", "rx", "ry", "rz", "measure", "gphase")
     target = CompilerTarget(
-        "SV1 fixture",
-        [CompilerTarget.Site(site) for site in range(4)],
+        4,
         connectivity=CompilerTarget.Connectivity.all_to_all(),
         native_operations=CompilerTarget.NativeOperations([
             CompilerTarget.OperationCapability(
@@ -231,7 +223,7 @@ def test_core_sv1_phase_transport_fixture(monkeypatch: pytest.MonkeyPatch) -> No
     native = backend.compile(
         circuit, output=OutputFormat.QISKIT, options=CompilationOptions(seed=7, mapping=MappingOptions(trials=1))
     )
-    program = serialize_program(native, target=environment)
+    program = serialize_program(native, target=backend.target_environment)
     assert program.payload == (Path(__file__).parent / "fixtures" / "core-sv1-phase.qasm").read_text()
 
 
