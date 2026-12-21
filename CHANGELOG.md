@@ -36,6 +36,8 @@ releases may include breaking changes.
 
 ### Changed
 
+- ⚡ Fetch ProgramSet results in parallel, reuse submitted OpenQASM and compute
+  histograms once on demand ([#380]) ([**@flowerthrower**], [**@burgholzer**])
 - 💥 Use `AmazonBraketDevice("amazon.braket.sv1", wires=2)` or
   `qp.device("amazon.braket.sv1", wires=2)` in place of the per-device PennyLane
   classes. Pass an explicit ARN with `device_arn=` ([#378]) ([**@burgholzer**])
@@ -355,6 +357,7 @@ _This is the initial release of the `amazon-braket-qdmi-device` project._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#380]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/380
 [#378]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/378
 [#375]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/375
 [#368]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/368
