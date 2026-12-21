@@ -1441,18 +1441,14 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::startPrefetch(
             return;
           }
           if (status == QDMI_JOB_STATUS_DONE ||
-              (programSet_ && (status == QDMI_JOB_STATUS_FAILED ||
-                               status == QDMI_JOB_STATUS_CANCELED))) {
+              status == QDMI_JOB_STATUS_FAILED ||
+              status == QDMI_JOB_STATUS_CANCELED) {
             if (programSet_) {
               const std::scoped_lock lock(resultsMutex_);
               static_cast<void>(fetchResultManifest());
-            } else {
+            } else if (status == QDMI_JOB_STATUS_DONE) {
               static_cast<void>(fetchResultsInternal(0));
             }
-            return;
-          }
-          if (status == QDMI_JOB_STATUS_FAILED ||
-              status == QDMI_JOB_STATUS_CANCELED) {
             return;
           }
           {
@@ -2441,8 +2437,8 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::resolveResultJson(
   return QDMI_SUCCESS;
 }
 
-auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::fetchResultManifest() const
-    -> QDMI_STATUS {
+auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::fetchResultManifest(
+    const std::optional<size_t> requested) const -> QDMI_STATUS {
   const auto status = status_.load();
   if (status != QDMI_JOB_STATUS_DONE &&
       (!programSet_ || (status != QDMI_JOB_STATUS_FAILED &&
@@ -2480,8 +2476,11 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::fetchResultManifest() const
   const auto root = resultManifest_->View();
   if (!root.ValueExists("taskMetadata") ||
       !root.ValueExists("programResults") ||
-      !root.GetObject("programResults").IsListType() ||
-      root.GetArray("programResults").GetLength() != programs_.size()) {
+      !root.GetObject("programResults").IsListType()) {
+    return QDMI_ERROR_FATAL;
+  }
+  const auto references = root.GetArray("programResults");
+  if (references.GetLength() != programs_.size()) {
     return QDMI_ERROR_FATAL;
   }
   Aws::Utils::Json::JsonValue metadata;
@@ -2509,6 +2508,7 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::fetchResultManifest() const
     if (executables.GetLength() != 1 || !executables[0].IsObject()) {
       return QDMI_ERROR_FATAL;
     }
+    results_[i].reference = references[i];
     const auto executable = executables[0];
     if (executable.ValueExists("failureReason")) {
       statuses.push_back(QDMI_JOB_STATUS_FAILED);
@@ -2524,7 +2524,7 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::fetchResultManifest() const
   programStatuses_ = std::move(statuses);
   if (!retrieved_) {
     for (size_t i = 0; i < programStatuses_.size(); ++i) {
-      if (programStatuses_[i] == QDMI_JOB_STATUS_DONE) {
+      if (i != requested && programStatuses_[i] == QDMI_JOB_STATUS_DONE) {
         startPrefetch(i);
       }
     }
@@ -2536,7 +2536,8 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::fetchResultsInternal(
     const size_t programIndex) const -> QDMI_STATUS try {
   {
     const std::scoped_lock lock(resultsMutex_);
-    if (const auto result = fetchResultManifest(); result != QDMI_SUCCESS) {
+    if (const auto result = fetchResultManifest(programIndex);
+        result != QDMI_SUCCESS) {
       return result;
     }
     if (programSet_ && programStatuses_[programIndex] != QDMI_JOB_STATUS_DONE) {
@@ -2551,9 +2552,10 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::fetchResultsInternal(
   auto root = resultManifest_->View();
   Aws::Utils::Json::JsonValue program;
   Aws::Utils::Json::JsonValue executable;
-  std::string source;
+  std::string returnedSource;
+  std::string_view source;
   if (programSet_) {
-    const auto reference = root.GetArray("programResults")[programIndex];
+    const auto reference = cached.reference;
     std::string directory;
     if (reference.IsString()) {
       const auto path = reference.AsString();
@@ -2578,22 +2580,21 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::fetchResultsInternal(
         result != QDMI_SUCCESS) {
       return result;
     }
-    if (program.View().ValueExists("source")) {
-      const auto sourceRef = program.View().GetObject("source");
-      if (sourceRef.IsString() && !retrieved_) {
-        source = cached.submittedSource;
-      } else {
-        Aws::Utils::Json::JsonValue action;
-        if (const auto result = resolveResultJson(sourceRef, action, directory);
-            result != QDMI_SUCCESS) {
-          return result;
-        }
-        if (!action.View().ValueExists("source") ||
-            !action.View().GetObject("source").IsString()) {
-          return QDMI_ERROR_FATAL;
-        }
-        source = action.View().GetString("source");
+    const auto sourceRef = program.View().GetObject("source");
+    if (sourceRef.IsString() && !retrieved_) {
+      source = cached.submittedSource;
+    } else if (program.View().ValueExists("source")) {
+      Aws::Utils::Json::JsonValue action;
+      if (const auto result = resolveResultJson(sourceRef, action, directory);
+          result != QDMI_SUCCESS) {
+        return result;
       }
+      if (!action.View().ValueExists("source") ||
+          !action.View().GetObject("source").IsString()) {
+        return QDMI_ERROR_FATAL;
+      }
+      returnedSource = action.View().GetString("source");
+      source = returnedSource;
     }
     root = executable.View();
     if (!root.ValueExists("inputsIndex") ||

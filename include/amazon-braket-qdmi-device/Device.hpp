@@ -425,6 +425,7 @@ private:
   std::atomic<QDMI_STATUS> submissionError_{QDMI_SUCCESS};
   struct ProgramResult {
     std::mutex mutex;
+    Aws::Utils::Json::JsonView reference; ///< Points into resultManifest_
     std::string submittedSource;
     std::map<std::string, size_t> counts;
     std::string shots;
@@ -443,7 +444,9 @@ private:
   auto startPrefetch(
       std::optional<size_t> programIndex = std::nullopt) const noexcept -> void;
   auto awaitSubmission() const -> QDMI_STATUS;
-  auto fetchResultManifest() const -> QDMI_STATUS; ///< Requires resultsMutex_
+  /// Requires resultsMutex_. Skip prefetch for a foreground read.
+  auto fetchResultManifest(std::optional<size_t> requested = std::nullopt) const
+      -> QDMI_STATUS;
   auto fetchResultsInternal(size_t programIndex) const -> QDMI_STATUS;
   auto readResultJson(const std::string& relativePath,
                       Aws::Utils::Json::JsonValue& json,
