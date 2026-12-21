@@ -36,8 +36,8 @@ releases may include breaking changes.
 
 ### Changed
 
-- ⚡ Fetch ProgramSet results in parallel and reuse the submitted OpenQASM to
-  avoid downloading each circuit again ([#380]) ([**@flowerthrower**])
+- ⚡ Fetch ProgramSet results in parallel, reuse submitted OpenQASM and compute
+  histograms once on demand ([#380]) ([**@flowerthrower**], [**@burgholzer**])
 - 💥 Use `AmazonBraketDevice("amazon.braket.sv1", wires=2)` or
   `qp.device("amazon.braket.sv1", wires=2)` in place of the per-device PennyLane
   classes. Pass an explicit ARN with `device_arn=` ([#378]) ([**@burgholzer**])

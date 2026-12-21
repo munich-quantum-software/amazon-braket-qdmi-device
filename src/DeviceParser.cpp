@@ -179,7 +179,7 @@ auto sourceReadout(std::string_view source) -> std::optional<Readout> {
 
 auto amazon::braket::qdmi::parseMeasurementResults(
     const Aws::Utils::Json::JsonView& result, std::string_view source)
-    -> std::vector<std::string> {
+    -> Measurements {
   if (!result.IsObject() || !result.ValueExists("measuredQubits") ||
       !result.GetObject("measuredQubits").IsListType() ||
       !result.ValueExists("measurements") ||
@@ -208,24 +208,29 @@ auto amazon::braket::qdmi::parseMeasurementResults(
       throw std::runtime_error("Invalid measuredQubits metadata");
     }
   }
-  std::vector<std::optional<size_t>> projection;
+  std::string bits =
+      readout ? readout->initial : std::string(positions.size(), '0');
+  std::vector<std::pair<size_t, size_t>> projection;
+  projection.reserve(bits.size());
   if (readout) {
-    projection.reserve(readout->sites.size());
-    for (const auto site : readout->sites) {
-      if (!site) {
-        projection.emplace_back(std::nullopt);
-        continue;
+    for (size_t slot = 0; slot < bits.size(); ++slot) {
+      if (const auto site = readout->sites[slot]) {
+        const auto column = positions.find(*site);
+        if (column == positions.end()) {
+          throw std::runtime_error("Missing requested measured qubit");
+        }
+        projection.emplace_back(bits.size() - 1 - slot, column->second);
       }
-      const auto column = positions.find(*site);
-      if (column == positions.end()) {
-        throw std::runtime_error("Missing requested measured qubit");
-      }
-      projection.emplace_back(column->second);
+    }
+  } else {
+    for (const auto& [site, column] : positions) {
+      projection.emplace_back(projection.size(), column);
     }
   }
   const auto measurements = result.GetArray("measurements");
-  std::vector<std::string> results;
-  results.reserve(measurements.GetLength());
+  Measurements results{.shots = {}, .count = measurements.GetLength()};
+  results.shots.reserve((bits.size() + 1) * results.count);
+  std::string columns(qubits.GetLength(), '0');
   for (size_t i = 0; i < measurements.GetLength(); ++i) {
     if (!measurements[i].IsListType()) {
       throw std::runtime_error("Invalid shot measurement array");
@@ -236,29 +241,44 @@ auto amazon::braket::qdmi::parseMeasurementResults(
           "Measurement width does not match measuredQubits");
     }
     for (size_t column = 0; column < shot.GetLength(); ++column) {
-      if (!shot[column].IsIntegerType() ||
-          (shot[column].AsInt64() != 0 && shot[column].AsInt64() != 1)) {
+      const auto bit =
+          shot[column].IsIntegerType() ? shot[column].AsInt64() : -1;
+      if (bit != 0 && bit != 1) {
         throw std::runtime_error("Nonbinary measurement outcome");
       }
+      columns[column] = bit == 0 ? '0' : '1';
     }
-    std::string bitstring;
-    if (readout) {
-      bitstring = readout->initial;
-      for (size_t slot = 0; slot < projection.size(); ++slot) {
-        if (const auto column = projection[slot]) {
-          bitstring[bitstring.size() - 1 - slot] =
-              shot[*column].AsInt64() == 0 ? '0' : '1';
-        }
-      }
-    } else {
-      bitstring.reserve(positions.size());
-      for (const auto& [site, column] : positions) {
-        bitstring += shot[column].AsInt64() == 0 ? '0' : '1';
-      }
+    for (const auto& [slot, column] : projection) {
+      bits[slot] = columns[column];
     }
-    results.emplace_back(std::move(bitstring));
+    if (i != 0) {
+      results.shots += ',';
+    }
+    results.shots += bits;
   }
   return results;
+}
+
+auto amazon::braket::qdmi::Measurements::histogram() const -> Histogram {
+  Histogram result;
+  if (count == 0) {
+    return result;
+  }
+  // Each shot has the same width, including empty classical outputs.
+  const auto stride = (shots.size() + 1) / count;
+  std::map<std::string_view, size_t> frequencies;
+  for (size_t i = 0; i < count; ++i) {
+    ++frequencies[std::string_view{shots}.substr(i * stride, stride - 1)];
+  }
+  result.counts.reserve(frequencies.size());
+  for (const auto& [key, frequency] : frequencies) {
+    if (!result.counts.empty()) {
+      result.keys += ',';
+    }
+    result.keys += key;
+    result.counts.push_back(frequency);
+  }
+  return result;
 }
 
 namespace {

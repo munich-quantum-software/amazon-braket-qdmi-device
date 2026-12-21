@@ -460,8 +460,9 @@ public:
     std::unique_lock lock(getMutex_);
     const auto call = ++getObjectCalls_;
     getChanged_.notify_all();
-    getChanged_.wait(
-        lock, [this, call] { return call > blockedGets_ || releaseGets_; });
+    getChanged_.wait(lock, [this, call] {
+      return call <= skipGets_ || call > blockedGets_ || releaseGets_;
+    });
     getObjectBucket_ = request.GetBucket();
     getObjectKey_ = request.GetKey();
     if (configuration_.getObjectError.has_value() &&
@@ -502,9 +503,10 @@ public:
     const std::scoped_lock lock(getMutex_);
     return getObjectKey_;
   }
-  auto blockGets(const size_t count) -> void {
+  auto blockGets(const size_t count, const size_t skip = 0) -> void {
     const std::scoped_lock lock(getMutex_);
-    blockedGets_ = count;
+    skipGets_ = skip;
+    blockedGets_ = skip + count;
   }
   auto releaseGets() -> void {
     const std::scoped_lock lock(getMutex_);
@@ -527,6 +529,7 @@ private:
   mutable size_t getObjectCalls_ = 0;
   mutable std::mutex getMutex_;
   mutable std::condition_variable getChanged_;
+  size_t skipGets_ = 0;
   size_t blockedGets_ = 0;
   bool releaseGets_ = false;
   mutable std::string getObjectBucket_;
@@ -4282,8 +4285,9 @@ TEST_F(AmazonBraketQDMINativeJobTest, AcceptsBraketSdkPrograms) {
             ? R"({"measuredQubits":[2,1],"measurements":[[1,0]]})"
             : R"({"measuredQubits":[0,1],"measurements":[[1,0]]})");
     EXPECT_EQ(
-        amazon::braket::qdmi::parseMeasurementResults(result.View(), submitted),
-        (std::vector<std::string>{source == qasm2 ? "01" : "10"}));
+        amazon::braket::qdmi::parseMeasurementResults(result.View(), submitted)
+            .shots,
+        source == qasm2 ? "01" : "10");
     AMAZON_BRAKET_QDMI_device_job_free(job);
   }
 }
@@ -4760,9 +4764,16 @@ TEST_F(AmazonBraketQDMILocalJobTest, ProgramSetsUseOneTaskAndOrderedResults) {
                                                           std::move(client));
   auto s3 = std::make_unique<StubS3Client>(StubS3Client::Configuration{
       .resultJson =
-          R"({"taskMetadata":{"programMetadata":[{"executables":[{}]},{"executables":[{}]}]},"programResults":[{"source":{"source":"OPENQASM 3;\nqubit[2] q;\nbit[1] c;\nc[0] = measure q[1];\nmeasure q[0];\n"},"executableResults":[{"inputsIndex":0,"measuredQubits":[1,0],"measurements":[[1,0]]}]},{"source":"source.json","executableResults":[{"inputsIndex":0,"measuredQubits":[1,0],"measurements":[[1,0]]}]}]})",
+          R"({"taskMetadata":{"programMetadata":[{"executables":[{}]},{"executables":[{}]},{"executables":[{}]}]},"programResults":["first.json",{"source":"source.json","executableResults":["second.json"]},{"source":"third.json","executableResults":[{"inputsIndex":0,"measuredQubits":[0],"measurements":[[1]]}]}]})",
   });
-  const auto* observedS3 = s3.get();
+  s3->setResult(
+      "tasks/set/first.json",
+      R"({"source":{"source":"OPENQASM 3;\nqubit[2] q;\nbit[1] c;\nc[0] = measure q[1];\nmeasure q[0];\n"},"executableResults":[{"inputsIndex":0,"measuredQubits":[1,0],"measurements":[[1,0]]}]})");
+  s3->setResult(
+      "tasks/set/second.json",
+      R"({"inputsIndex":0,"measuredQubits":[1,0],"measurements":[[1,0]]})");
+  s3->blockGets(2, 1);
+  auto* observedS3 = s3.get();
   AMAZON_BRAKET_QDMI_Device_Session_TestAccess::setS3Client(session,
                                                             std::move(s3));
   auto* const job = createConfiguredJob(session);
@@ -4776,11 +4787,17 @@ TEST_F(AmazonBraketQDMILocalJobTest, ProgramSetsUseOneTaskAndOrderedResults) {
   std::string firstProgram = BELL_STATE_PROGRAM;
   constexpr auto* secondProgram = "OPENQASM 3.0; qubit[2] q; bit[2] c; x q[1]; "
                                   "c[0] = measure q[1]; c[1] = measure q[0];";
-  const std::array<const void*, 2> programs{
+  constexpr auto* thirdProgram = "OPENQASM 3; bit[2] c; c[1] = measure $3;";
+  const std::array<const void*, 3> programs{
       firstProgram.c_str(),
       secondProgram,
+      thirdProgram,
   };
-  const std::array sizes{firstProgram.size() + 1, strlen(secondProgram) + 1};
+  const std::array sizes{
+      firstProgram.size() + 1,
+      strlen(secondProgram) + 1,
+      strlen(thirdProgram) + 1,
+  };
   ASSERT_EQ(AMAZON_BRAKET_QDMI_device_job_set_programs(
                 job, format, programs.size(), sizes.data(), programs.data()),
             QDMI_SUCCESS);
@@ -4796,46 +4813,47 @@ TEST_F(AmazonBraketQDMILocalJobTest, ProgramSetsUseOneTaskAndOrderedResults) {
             QDMI_SUCCESS);
   EXPECT_STREQ(payload.data(), secondProgram);
   EXPECT_EQ(
-      AMAZON_BRAKET_QDMI_device_job_get_program(job, 2, 0, nullptr, nullptr),
+      AMAZON_BRAKET_QDMI_device_job_get_program(job, 3, 0, nullptr, nullptr),
       QDMI_ERROR_OUTOFRANGE);
   const auto* uri = "s3://results/tasks";
   ASSERT_EQ(AMAZON_BRAKET_QDMI_device_job_set_parameter(
                 job, AMAZON_BRAKET_QDMI_DEVICE_JOB_PARAMETER_OUTPUTS3URI,
                 strlen(uri) + 1, uri),
             QDMI_SUCCESS);
-  ASSERT_EQ(submitAndAwaitAcceptance(job), QDMI_SUCCESS);
+  const auto submitted = submitAndAwaitAcceptance(job);
+  const bool overlapped = observedS3->waitForGets(3);
+  observedS3->releaseGets();
+  ASSERT_EQ(submitted, QDMI_SUCCESS);
+  EXPECT_TRUE(overlapped);
   ASSERT_EQ(AMAZON_BRAKET_QDMI_device_job_wait(job, 1), QDMI_SUCCESS);
   EXPECT_EQ(observed->createCalls(), 1U);
-  EXPECT_EQ(observed->shots(), 2);
+  EXPECT_EQ(observed->shots(), 3);
   const Aws::Utils::Json::JsonValue action(observed->action());
   ASSERT_TRUE(action.WasParseSuccessful());
   EXPECT_EQ(action.View().GetObject("braketSchemaHeader").GetString("name"),
             "braket.ir.openqasm.program_set");
   const auto payloads = action.View().GetArray("programs");
-  ASSERT_EQ(payloads.GetLength(), 2U);
+  ASSERT_EQ(payloads.GetLength(), 3U);
   EXPECT_EQ(payloads[0].GetString("source"), BELL_STATE_PROGRAM);
   EXPECT_EQ(payloads[1].GetString("source"), secondProgram);
   EXPECT_EQ(payloads[1].GetObject("braketSchemaHeader").GetString("name"),
             "braket.ir.openqasm.program");
-  std::array<QDMI_Job_Status, 2> statuses{};
-  for (size_t i = 0; i < statuses.size(); ++i) {
+  EXPECT_EQ(payloads[2].GetString("source"),
+            "OPENQASM 3;\nqubit[1] q;\nbit[2] c;\nc[1] = measure q[0];\n");
+  constexpr std::array expected{"1", "01", "10"};
+  for (size_t i = 0; i < expected.size(); ++i) {
+    QDMI_Job_Status status = QDMI_JOB_STATUS_CREATED;
+    ASSERT_EQ(AMAZON_BRAKET_QDMI_device_job_get_program_status(job, i, &status),
+              QDMI_SUCCESS);
+    EXPECT_EQ(status, QDMI_JOB_STATUS_DONE);
+    std::array<char, 3> shots{};
     ASSERT_EQ(
-        AMAZON_BRAKET_QDMI_device_job_get_program_status(job, i, &statuses[i]),
+        AMAZON_BRAKET_QDMI_device_job_get_results(
+            job, i, QDMI_JOB_RESULT_SHOTS, shots.size(), shots.data(), nullptr),
         QDMI_SUCCESS);
+    EXPECT_STREQ(shots.data(), expected[i]);
   }
-  EXPECT_EQ(statuses, (std::array{QDMI_JOB_STATUS_DONE, QDMI_JOB_STATUS_DONE}));
-  std::array<char, 3> shots{};
-  ASSERT_EQ(
-      AMAZON_BRAKET_QDMI_device_job_get_results(
-          job, 0, QDMI_JOB_RESULT_SHOTS, shots.size(), shots.data(), nullptr),
-      QDMI_SUCCESS);
-  EXPECT_STREQ(shots.data(), "1");
-  ASSERT_EQ(
-      AMAZON_BRAKET_QDMI_device_job_get_results(
-          job, 1, QDMI_JOB_RESULT_SHOTS, shots.size(), shots.data(), nullptr),
-      QDMI_SUCCESS);
-  EXPECT_STREQ(shots.data(), "01");
-  EXPECT_EQ(observedS3->getObjectCalls(), 1U);
+  EXPECT_EQ(observedS3->getObjectCalls(), 3U);
   size_t unsupportedSize = 99;
   EXPECT_EQ(AMAZON_BRAKET_QDMI_device_job_get_results(
                 job, 0, QDMI_JOB_RESULT_STATEVECTOR_DENSE, 0, nullptr,
@@ -4843,7 +4861,7 @@ TEST_F(AmazonBraketQDMILocalJobTest, ProgramSetsUseOneTaskAndOrderedResults) {
             QDMI_ERROR_NOTSUPPORTED);
   EXPECT_EQ(unsupportedSize, 0U);
   EXPECT_EQ(AMAZON_BRAKET_QDMI_device_job_get_results(
-                job, 2, QDMI_JOB_RESULT_SHOTS, 0, nullptr, nullptr),
+                job, 3, QDMI_JOB_RESULT_SHOTS, 0, nullptr, nullptr),
             QDMI_ERROR_OUTOFRANGE);
 }
 
@@ -4894,8 +4912,11 @@ TEST_F(AmazonBraketQDMILocalJobTest, ProgramSetProbesAndReplacementAreAtomic) {
                 job, format, validPrograms.size(), validSizes.data(),
                 validPrograms.data()),
             QDMI_SUCCESS);
-  ASSERT_EQ(AMAZON_BRAKET_QDMI_device_job_cancel(job), QDMI_SUCCESS);
   std::array<QDMI_Job_Status, 2> statuses{};
+  EXPECT_EQ(
+      AMAZON_BRAKET_QDMI_device_job_get_program_status(job, 1, &statuses[1]),
+      QDMI_ERROR_BADSTATE);
+  ASSERT_EQ(AMAZON_BRAKET_QDMI_device_job_cancel(job), QDMI_SUCCESS);
   for (size_t i = 0; i < statuses.size(); ++i) {
     ASSERT_EQ(
         AMAZON_BRAKET_QDMI_device_job_get_program_status(job, i, &statuses[i]),

@@ -90,7 +90,6 @@
 #include <fstream>
 #include <future>
 #include <limits>
-#include <map>
 #include <memory>
 #include <mutex>
 #include <new>
@@ -404,7 +403,6 @@ private:
   bool submissionStarted_ = false; ///< Worker has committed to calling AWS
 
   QDMI_Program_Format format_ = QDMI_PROGRAM_FORMAT_QASM3;
-  std::vector<std::string> programs_;
   bool programSet_ = false;
   size_t shots_ = 100;
   std::string taskArn_;
@@ -423,15 +421,15 @@ private:
   std::stop_source stopPrefetch_;
   mutable std::condition_variable_any prefetchChanged_;
   std::atomic<QDMI_STATUS> submissionError_{QDMI_SUCCESS};
-  struct ProgramResult {
+  struct Program {
+    std::string source;
     std::mutex mutex;
     Aws::Utils::Json::JsonView reference; ///< Points into resultManifest_
-    std::string submittedSource;
-    std::map<std::string, size_t> counts;
-    std::string shots;
-    bool fetched = false;
+    std::string adaptedSource;
+    std::optional<amazon::braket::qdmi::Measurements> measurements;
+    std::optional<amazon::braket::qdmi::Histogram> histogram;
   };
-  mutable std::vector<ProgramResult> results_;
+  mutable std::vector<Program> programs_;
   mutable std::vector<QDMI_Job_Status> programStatuses_;
   mutable std::optional<Aws::Utils::Json::JsonValue> resultManifest_;
   mutable std::string outputS3Bucket_;
@@ -444,14 +442,15 @@ private:
   auto startPrefetch(
       std::optional<size_t> programIndex = std::nullopt) const noexcept -> void;
   auto awaitSubmission() const -> QDMI_STATUS;
-  /// Requires resultsMutex_. Skip prefetch for a foreground read.
+  /// Requires resultsMutex_. The caller fetches the requested program.
   auto fetchResultManifest(std::optional<size_t> requested = std::nullopt) const
       -> QDMI_STATUS;
-  auto fetchResultsInternal(size_t programIndex) const -> QDMI_STATUS;
+  /// Requires the program mutex.
+  auto fetchMeasurements(size_t programIndex) const -> QDMI_STATUS;
   auto readResultJson(const std::string& relativePath,
                       Aws::Utils::Json::JsonValue& json,
                       bool* missingKey = nullptr) const -> QDMI_STATUS;
-  auto resolveResultJson(const Aws::Utils::Json::JsonView& value,
+  auto resolveResultJson(Aws::Utils::Json::JsonView& value,
                          Aws::Utils::Json::JsonValue& json,
                          const std::string& directory = {}) const
       -> QDMI_STATUS;
