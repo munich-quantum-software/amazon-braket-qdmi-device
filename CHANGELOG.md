@@ -10,7 +10,7 @@ releases may include breaking changes.
 
 ## [Unreleased]
 
-## [1.5.0] - 2026-12-22
+## [1.5.0] - 2026-12-23
 
 ### Added
 
