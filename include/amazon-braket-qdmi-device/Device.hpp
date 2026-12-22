@@ -83,7 +83,6 @@
 #include <array>
 #include <atomic>
 #include <chrono>
-#include <condition_variable>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -98,6 +97,7 @@
 #include <shared_mutex>
 #include <stop_token>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -319,6 +319,9 @@ private:
       jobs_;
   mutable std::mutex jobsMutex_;
 
+  std::jthread pollTimer_;
+  auto pollPendingJobs(const std::stop_token& stop) -> void;
+
   // Keep one provider per session so refreshable credentials are shared by
   // every AWS client used for that session.
   std::shared_ptr<Aws::Auth::AWSCredentialsProvider> credentialsProvider_;
@@ -420,7 +423,7 @@ private:
   /// Active workers share the lock. Destruction takes it exclusively.
   std::shared_ptr<std::shared_mutex> prefetchMutex_;
   std::stop_source stopPrefetch_;
-  mutable std::condition_variable_any prefetchChanged_;
+  mutable std::atomic<bool> pollAgain_{false};
   std::atomic<QDMI_STATUS> submissionError_{QDMI_SUCCESS};
   struct Program {
     std::string source;
@@ -464,12 +467,14 @@ private:
                       std::optional<size_t>* queuePosition = nullptr) const
       -> QDMI_STATUS;
   using WaitClock = amazon::braket::qdmi::detail::WaitClock;
+  static constexpr auto POLL_INTERVAL = std::chrono::milliseconds{160};
+  mutable WaitClock::time_point nextPoll_ = WaitClock::time_point::min();
   /// Poll the QuantumTask status. A non-null `queuePosition` requests the
   /// `QueueInfo` attribute and receives the position from the same response.
-  auto refreshStatus(
-      QDMI_Job_Status* status, std::optional<size_t>* queuePosition,
-      WaitClock::time_point deadline = WaitClock::time_point::max()) const
-      -> QDMI_STATUS;
+  auto
+  refreshStatus(QDMI_Job_Status* status, std::optional<size_t>* queuePosition,
+                WaitClock::time_point deadline = WaitClock::time_point::max(),
+                bool prefetch = false) const -> QDMI_STATUS;
   auto
   wait(size_t timeout,
        const amazon::braket::qdmi::detail::JobWaitFunctions& functions) const
@@ -485,8 +490,9 @@ private:
       return submissionError_.load();
     }
 
-    const auto deadline = amazon::braket::qdmi::detail::waitDeadline(
-        functions.now(functions.context), timeout);
+    auto start = functions.now(functions.context);
+    const auto deadline =
+        amazon::braket::qdmi::detail::waitDeadline(start, timeout);
     QDMI_Job_Status checkedStatus = QDMI_JOB_STATUS_CREATED;
 
     while (true) {
@@ -507,9 +513,12 @@ private:
         return QDMI_ERROR_TIMEOUT;
       }
 
-      functions.sleepFor(functions.context,
-                         std::min<WaitClock::duration>(
-                             deadline - now, std::chrono::milliseconds{100}));
+      // Count the request time toward the interval between poll starts.
+      const auto next = std::min(deadline, start + POLL_INTERVAL);
+      if (now < next) {
+        functions.sleepFor(functions.context, next - now);
+      }
+      start = std::max(now, next);
     }
   }
 

@@ -124,6 +124,12 @@ struct AMAZON_BRAKET_QDMI_Device_Job_TestAccess {
             job, QDMI_DEVICE_JOB_PROPERTY_ID, 0, nullptr, nullptr));
   }
 
+  static auto poll(AMAZON_BRAKET_QDMI_Device_Job job, QDMI_Job_Status* status)
+      -> QDMI_STATUS {
+    return job->refreshStatus(
+        status, nullptr, std::chrono::steady_clock::time_point::max(), true);
+  }
+
   static auto setStatus(AMAZON_BRAKET_QDMI_Device_Job job,
                         const QDMI_Job_Status status) -> void {
     job->status_.store(status);
@@ -696,6 +702,7 @@ struct WaitState {
   size_t checkCalls = 0;
   size_t nowCalls = 0;
   size_t sleepCalls = 0;
+  std::chrono::steady_clock::duration slept{};
 };
 
 auto makeWaitFunctions(WaitState& state)
@@ -721,7 +728,8 @@ auto makeWaitFunctions(WaitState& state)
                         : waitState->elapsed);
           },
       .sleepFor =
-          [](void* context, std::chrono::steady_clock::duration) {
+          [](void* context, std::chrono::steady_clock::duration duration) {
+            static_cast<WaitState*>(context)->slept = duration;
             auto* waitState = static_cast<WaitState*>(context);
             ++waitState->sleepCalls;
           },
@@ -2008,6 +2016,32 @@ TEST_F(AmazonBraketQDMILocalJobTest, FreshJobRejectsSubmitAndWait) {
   AMAZON_BRAKET_QDMI_device_job_free(freshJob);
 }
 
+TEST_F(AmazonBraketQDMILocalJobTest,
+       PrefetchReusesRecentStatusButCheckRefreshes) {
+  Aws::Braket::Model::GetQuantumTaskResult task;
+  task.WithDeviceArn("arn:aws:braket:::device/quantum-simulator/amazon/sv1")
+      .WithStatus(Aws::Braket::Model::QuantumTaskStatus::RUNNING);
+  auto client = std::make_unique<StubBraketClient>(task);
+  const auto* stub = client.get();
+  AMAZON_BRAKET_QDMI_Device_Session_TestAccess::setClient(session,
+                                                          std::move(client));
+  AMAZON_BRAKET_QDMI_Device_Job job = nullptr;
+  ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_retrieve_device_job_by_id(
+                session, "task", &job),
+            QDMI_SUCCESS);
+  QDMI_Job_Status status = QDMI_JOB_STATUS_CREATED;
+  ASSERT_EQ(AMAZON_BRAKET_QDMI_device_job_check(job, &status), QDMI_SUCCESS);
+  const auto calls = stub->calls();
+  status = QDMI_JOB_STATUS_CREATED;
+  EXPECT_EQ(AMAZON_BRAKET_QDMI_Device_Job_TestAccess::poll(job, &status),
+            QDMI_SUCCESS);
+  EXPECT_EQ(status, QDMI_JOB_STATUS_RUNNING);
+  EXPECT_EQ(stub->calls(), calls);
+  EXPECT_EQ(AMAZON_BRAKET_QDMI_device_job_check(job, &status), QDMI_SUCCESS);
+  EXPECT_EQ(stub->calls(), calls + 1);
+  AMAZON_BRAKET_QDMI_device_job_free(job);
+}
+
 TEST_F(AmazonBraketQDMILocalJobTest, WaitCanResumeAnOutstandingPoll) {
   Aws::Braket::Model::GetQuantumTaskResult task;
   task.WithDeviceArn("arn:aws:braket:::device/quantum-simulator/amazon/sv1")
@@ -2060,6 +2094,7 @@ TEST_F(AmazonBraketQDMILocalJobTest, JobWaitCompletesAfterPolling) {
       QDMI_SUCCESS);
 
   WaitState state;
+  state.elapsed = std::chrono::milliseconds{100};
   state.checkedStatuses[1] = QDMI_JOB_STATUS_DONE;
   const auto functions = makeWaitFunctions(state);
 
@@ -2069,6 +2104,7 @@ TEST_F(AmazonBraketQDMILocalJobTest, JobWaitCompletesAfterPolling) {
   EXPECT_EQ(state.checkCalls, 2U);
   EXPECT_EQ(state.nowCalls, 2U);
   EXPECT_EQ(state.sleepCalls, 1U);
+  EXPECT_EQ(state.slept, std::chrono::milliseconds{60});
   AMAZON_BRAKET_QDMI_device_job_free(freshJob);
 }
 
