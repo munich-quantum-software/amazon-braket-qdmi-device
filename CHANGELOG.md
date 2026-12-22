@@ -62,6 +62,8 @@ releases may include breaking changes.
 
 ### Fixed
 
+- ⚡ Keep Braket result workers available between status polls ([#385])
+  ([**@burgholzer**])
 - 🐛 Let the driver resolve the ARN for `amazon.braket.default` from the
   catalogue or `AMAZON_BRAKET_DEVICE_ARN` in Python ([#378]) ([**@burgholzer**])
 - 🐛 Open a Qiskit backend with `AmazonBraketBackend.from_device_id()` ([#378])
@@ -359,6 +361,7 @@ _This is the initial release of the `amazon-braket-qdmi-device` project._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#385]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/385
 [#384]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/384
 [#380]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/380
 [#378]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/378
