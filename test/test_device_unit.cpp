@@ -5205,6 +5205,56 @@ TEST_F(AmazonBraketQDMILocalJobTest,
   }
 }
 
+TEST_F(AmazonBraketQDMILocalJobTest,
+       RetrievedProgramSetPrefetchesOnFirstResult) {
+  Aws::Braket::Model::GetQuantumTaskResult task;
+  task.WithDeviceArn("arn:aws:braket:::device/quantum-simulator/amazon/sv1")
+      .WithStatus(Aws::Braket::Model::QuantumTaskStatus::COMPLETED)
+      .WithShots(4)
+      .WithOutputS3Bucket("results")
+      .WithOutputS3Directory("set")
+      .WithActionMetadata(Aws::Braket::Model::ActionMetadata{}
+                              .WithActionType("braket.ir.openqasm.program_set")
+                              .WithProgramCount(4)
+                              .WithExecutableCount(4));
+  AMAZON_BRAKET_QDMI_Device_Session_TestAccess::setClient(
+      session, std::make_unique<StubBraketClient>(task));
+  auto client = std::make_unique<StubS3Client>(StubS3Client::Configuration{
+      .resultJson =
+          R"({"executableResults":[{"inputsIndex":0,"measuredQubits":[0],"measurements":[[1]]}]})",
+  });
+  client->setResult(
+      "set/results.json",
+      R"({"taskMetadata":{"programMetadata":[{"executables":[{}]},{"executables":[{}]},{"executables":[{}]},{"executables":[{}]}]},"programResults":["a","b","c","d"]})");
+  auto* s3 = client.get();
+  AMAZON_BRAKET_QDMI_Device_Session_TestAccess::setS3Client(session,
+                                                            std::move(client));
+  AMAZON_BRAKET_QDMI_Device_Job job = nullptr;
+  ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_retrieve_device_job_by_id(
+                session, "task", &job),
+            QDMI_SUCCESS);
+  const auto read = [job](const size_t index) {
+    return AMAZON_BRAKET_QDMI_device_job_get_results(
+        job, index, QDMI_JOB_RESULT_SHOTS, 0, nullptr, nullptr);
+  };
+  QDMI_Job_Status status = QDMI_JOB_STATUS_CREATED;
+  ASSERT_EQ(AMAZON_BRAKET_QDMI_device_job_get_program_status(job, 0, &status),
+            QDMI_SUCCESS);
+  EXPECT_EQ(status, QDMI_JOB_STATUS_DONE);
+  EXPECT_EQ(s3->getObjectCalls(), 1U);
+  s3->blockGets(4, 1);
+  auto first = std::async(std::launch::async, read, 0);
+  const bool overlapped = s3->waitForGets(5);
+  s3->releaseGets();
+  EXPECT_TRUE(overlapped);
+  EXPECT_EQ(first.get(), QDMI_SUCCESS);
+  for (size_t i = 0; i < 4; ++i) {
+    EXPECT_EQ(read(i), QDMI_SUCCESS);
+  }
+  AMAZON_BRAKET_QDMI_device_job_free(job);
+  EXPECT_EQ(s3->getObjectCalls(), 5U);
+}
+
 TEST_F(AmazonBraketQDMILocalJobTest, ProgramSetMetadataErrorsRemainErrors) {
   Aws::Braket::Model::GetQuantumTaskResult task;
   task.WithDeviceArn("arn:aws:braket:::device/quantum-simulator/amazon/sv1")

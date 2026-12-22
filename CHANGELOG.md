@@ -36,6 +36,8 @@ releases may include breaking changes.
 
 ### Changed
 
+- ⚡ Fetch results in parallel when reading a reopened ProgramSet ([#384])
+  ([**@burgholzer**])
 - ⚡ Fetch ProgramSet results in parallel, reuse submitted OpenQASM and compute
   histograms once on demand ([#380]) ([**@flowerthrower**], [**@burgholzer**])
 - 💥 Use `AmazonBraketDevice("amazon.braket.sv1", wires=2)` or
@@ -357,6 +359,7 @@ _This is the initial release of the `amazon-braket-qdmi-device` project._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#384]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/384
 [#380]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/380
 [#378]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/378
 [#375]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/375

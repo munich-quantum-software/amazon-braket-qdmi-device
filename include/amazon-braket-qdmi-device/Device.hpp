@@ -328,6 +328,7 @@ private:
   std::unique_ptr<Aws::Utils::Threading::Executor> submissionExecutor_;
   std::unique_ptr<Aws::Utils::Threading::Executor> resultExecutor_;
 
+  std::once_flag resultExecutorInit_;
   struct S3Destination {
     std::string bucket;
     std::string prefix;
@@ -438,13 +439,13 @@ private:
   mutable std::timed_mutex statusMutex_;
   mutable Aws::Braket::Model::GetQuantumTaskOutcomeCallable pendingPoll_;
   mutable std::mutex resultsMutex_;
+  mutable bool prefetchStarted_ = false;
 
   auto startPrefetch(
       std::optional<size_t> programIndex = std::nullopt) const noexcept -> void;
   auto awaitSubmission() const -> QDMI_STATUS;
-  /// Requires resultsMutex_. The caller fetches the requested program.
-  auto fetchResultManifest(std::optional<size_t> requested = std::nullopt) const
-      -> QDMI_STATUS;
+  /// Requires resultsMutex_.
+  auto fetchResultManifest() const -> QDMI_STATUS;
   /// Requires the program mutex.
   auto fetchMeasurements(size_t programIndex) const -> QDMI_STATUS;
   auto readResultJson(const std::string& relativePath,
