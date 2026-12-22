@@ -10,29 +10,30 @@ releases may include breaking changes.
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-22
+
 ### Added
 
-- ✨ Reuse an open Amazon Braket session in PennyLane with `device=` ([#378])
+- ✨ Reuse an open QDMI device in PennyLane with `device=` ([#378])
   ([**@burgholzer**])
-- 📦 Install CUDA-Q with `amazon-braket-qdmi[cudaq]` or use
-  `amazon-braket-qdmi[mqt-core]` for direct QDMI access ([#378])
-  ([**@burgholzer**])
-- ✨ Set a timeout for individual Braket, S3, and STS requests with the QDMI
-  session parameter `request_timeout_ms` ([#375]) ([**@burgholzer**])
+- 📦 Add the `cudaq` extra for CUDA-Q and the `mqt-core` extra for direct QDMI
+  access ([#378]) ([**@burgholzer**])
+- ✨ Set HTTP request timeouts in milliseconds. Use
+  `QDMI_DEVICE_SESSION_PARAMETER_REQUESTTIMEOUT` with a `uint64_t` in C or
+  `request_timeout_ms` in Python. The timeout applies to Braket, S3, and STS
+  requests ([#375]) ([**@burgholzer**])
 - ✨ Support PennyLane 2 alongside PennyLane Classic ([#368])
   ([**@burgholzer**])
-- ✨ Use the standard QDMI job reservation ID to select and inspect Braket
-  reservations ([#365]) ([**@burgholzer**])
-- ✨ Expose typed Amazon Braket QDMI aliases, `open_device` and
-  `job_parameters`. Set S3 overrides per Qiskit job ([#355]) ([**@marcelwa**])
+- ✨ Expose typed aliases for custom QDMI values in Python. Use `open_device`
+  and `job_parameters` to configure sessions and jobs. Override the S3 result
+  destination per Qiskit job ([#355]) ([**@marcelwa**])
 - 📦 Ship installable C++ archives for Linux, macOS, and Windows with GitHub
   Releases ([#342]) ([**@marcelwa**], [**@denialhaag**])
 - ✨ Report full connectivity and operation applicability through standard QDMI
   properties ([#353]) ([**@burgholzer**])
-- 🧪 Check the Braket device against the shared QDMI conformance suite ([#280])
-  ([**@marcelwa**], [**@burgholzer**]).
-- 📦 Provide Windows ARM64 wheels for the native Amazon Braket QDMI device
-  ([#336]) ([**@burgholzer**])
+- 🧪 Run the shared QDMI device conformance tests with an offline fixture
+  ([#280]) ([**@marcelwa**], [**@burgholzer**])
+- 📦 Provide wheels for Windows ARM64 ([#336]) ([**@burgholzer**])
 
 ### Changed
 
@@ -49,13 +50,16 @@ releases may include breaking changes.
 - 💥 Reject conflicting device IDs and session settings when reusing an open
   device in Qiskit or PennyLane. Pass only `device=` to keep its settings
   ([#378]) ([**@burgholzer**])
-- 💥 Replace the Braket device ARN selector (`BASEURL`) with the standard QDMI
-  `BACKEND` session parameter ([#356]) ([**@marcelwa**], [**@burgholzer**])
-- ⬆️ Require MQT Core 4.3 or later for the Qiskit and PennyLane adapters
-  ([#347]) ([**@burgholzer**])
+- 💥 Use the standard QDMI job reservation ID to select and inspect Braket
+  reservations ([#365]) ([**@burgholzer**])
+- 💥 Select the backend with the standard QDMI `BACKEND` session parameter. Pass
+  the device ARN to `BACKEND` instead of `BASEURL` ([#356]) ([**@marcelwa**],
+  [**@burgholzer**])
+- ⬆️ Require MQT Core 4.3.0 or later for the Python integrations ([#347])
+  ([**@burgholzer**])
 - 💥 Replace operation `CUSTOM2` with `QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN`
   for native Rigetti RX and IonQ ZZ angles ([#347]) ([**@burgholzer**])
-- ⬆️ Update [munich-quantum-toolkit/workflows] to `v3.0.0` ([#338])
+- ⬆️ Update [munich-quantum-toolkit/workflows] to `v3.1.1` ([#338], [#382])
   ([**@denialhaag**])
 
 ### Fixed
@@ -65,10 +69,10 @@ releases may include breaking changes.
 - 🐛 Open a Qiskit backend with `AmazonBraketBackend.from_device_id()` ([#378])
   ([**@burgholzer**])
 - 🐛 Ignore the size argument when probing session and job parameter support
-  with a null value ([#280]) ([**@marcelwa**], [**@burgholzer**]).
+  with a null value ([#280]) ([**@marcelwa**], [**@burgholzer**])
 - 🐛 Return `QDMI_ERROR_BADSTATE` when submitting a job without a program or
   querying its unset program format ([#280]) ([**@marcelwa**],
-  [**@burgholzer**]).
+  [**@burgholzer**])
 - 🐛 Build Linux wheels with OpenSSL 3 for both libcurl and the AWS SDK, so the
   device loads in applications that already use OpenSSL 3 ([#344])
   ([**@burgholzer**])
@@ -342,7 +346,8 @@ _This is the initial release of the `amazon-braket-qdmi-device` project._
 
 <!-- Version links -->
 
-[unreleased]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/compare/v1.4.3...HEAD
+[unreleased]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/compare/v1.4.3...v1.5.0
 [1.4.3]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/compare/v1.4.2...v1.4.3
 [1.4.2]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/compare/v1.4.1...v1.4.2
 [1.4.1]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/compare/v1.4.0...v1.4.1
@@ -357,6 +362,7 @@ _This is the initial release of the `amazon-braket-qdmi-device` project._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#382]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/382
 [#380]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/380
 [#378]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/378
 [#375]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/375
