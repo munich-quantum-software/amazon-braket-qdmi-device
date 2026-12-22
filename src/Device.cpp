@@ -113,6 +113,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <condition_variable>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -131,6 +132,7 @@
 #include <shared_mutex>
 #include <span>
 #include <stdexcept>
+#include <stop_token>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -1396,6 +1398,7 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::openDeviceJob(
     }
     uniqueJob->shots_ /= count;
     uniqueJob->programSet_ = true;
+    uniqueJob->prefetchMutex_ = std::make_shared<std::shared_mutex>();
   }
   uniqueJob->programs_ = decltype(uniqueJob->programs_)(count);
   uniqueJob->status_.store(QDMI_JOB_STATUS_SUBMITTED);
@@ -1414,11 +1417,27 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::openDeviceJob(
 
 AMAZON_BRAKET_QDMI_Device_Session_impl_d::
     ~AMAZON_BRAKET_QDMI_Device_Session_impl_d() {
-  /// Stop polling and drain requests before destroying the AWS clients.
+  // Stop polling and drain requests before destroying the AWS clients.
+  pollTimer_ = {};
   for (const auto& [job, storage] : jobs_) {
     job->stopPrefetch_.request_stop();
   }
   jobs_.clear();
+}
+
+auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::pollPendingJobs(
+    const std::stop_token& stop) -> void {
+  // One session timer keeps idle polls off the result workers.
+  std::condition_variable_any timer;
+  std::unique_lock lock(jobsMutex_);
+  while (!timer.wait_for(lock, stop, std::chrono::milliseconds{500},
+                         [&stop] { return stop.stop_requested(); })) {
+    for (const auto& entry : jobs_) {
+      if (entry.first->pollAgain_.exchange(false)) {
+        entry.first->startPrefetch();
+      }
+    }
+  }
 }
 
 AMAZON_BRAKET_QDMI_Device_Job_impl_d::~AMAZON_BRAKET_QDMI_Device_Job_impl_d() {
@@ -1439,6 +1458,10 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::startPrefetch(
   if (stopPrefetch_.stop_requested()) {
     return;
   }
+  std::call_once(session_->resultExecutorInit_, [this] {
+    session_->resultExecutor_ =
+        std::make_unique<Aws::Utils::Threading::PooledThreadExecutor>(8);
+  });
   static_cast<void>(session_->resultExecutor_->Submit(
       [this, mutex = prefetchMutex_, stop = stopPrefetch_.get_token(),
        programIndex] {
@@ -1448,7 +1471,9 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::startPrefetch(
             return;
           }
           QDMI_Job_Status status = QDMI_JOB_STATUS_SUBMITTED;
-          if (!programIndex && check(&status) != QDMI_SUCCESS) {
+          if (!programIndex &&
+              refreshStatus(&status, nullptr, WaitClock::time_point::max(),
+                            true) != QDMI_SUCCESS) {
             return;
           }
           if (programIndex || status == QDMI_JOB_STATUS_DONE ||
@@ -1457,16 +1482,7 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::startPrefetch(
             static_cast<void>(getResults(programIndex.value_or(0),
                                          QDMI_JOB_RESULT_SHOTS, 0, nullptr,
                                          nullptr));
-            return;
           }
-          {
-            std::unique_lock lock(jobMutex_);
-            prefetchChanged_.wait_for(lock, stop,
-                                      std::chrono::milliseconds{500},
-                                      [] { return false; });
-          }
-          // Requeue behind other jobs between polls.
-          startPrefetch();
         } catch (...) {
           /// Prefetch is optional; foreground calls retain normal error
           /// reporting.
@@ -2088,13 +2104,15 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::submit() -> QDMI_STATUS try {
 
   {
     const std::scoped_lock lock(session_->jobsMutex_);
+    if (!session_->pollTimer_.joinable()) {
+      session_->pollTimer_ =
+          std::jthread([session = session_](const std::stop_token& stop) {
+            session->pollPendingJobs(stop);
+          });
+    }
     if (session_->submissionExecutor_ == nullptr) {
       /// Bound HTTP concurrency, not the number of remote QuantumTasks.
       session_->submissionExecutor_ =
-          std::make_unique<Aws::Utils::Threading::PooledThreadExecutor>(8);
-    }
-    if (session_->resultExecutor_ == nullptr) {
-      session_->resultExecutor_ =
           std::make_unique<Aws::Utils::Threading::PooledThreadExecutor>(8);
     }
   }
@@ -2294,7 +2312,8 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::check(QDMI_Job_Status* status) const
 
 auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::refreshStatus(
     QDMI_Job_Status* status, std::optional<size_t>* queuePosition,
-    const WaitClock::time_point deadline) const -> QDMI_STATUS try {
+    const WaitClock::time_point deadline, const bool prefetch) const
+    -> QDMI_STATUS try {
   if (status == nullptr) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
@@ -2306,7 +2325,17 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::refreshStatus(
   // Serialize polls with prefetch without letting it extend a finite wait.
   const bool timed = deadline != WaitClock::time_point::max();
   std::unique_lock statusLock(statusMutex_, std::defer_lock);
-  if (!timed) {
+  if (prefetch) {
+    // Leave status requests to an active foreground waiter.
+    constexpr auto noWait = std::chrono::seconds::zero();
+    if (!statusLock.try_lock() || WaitClock::now() < nextPoll_ ||
+        (pendingPoll_.valid() &&
+         pendingPoll_.wait_for(noWait) != std::future_status::ready)) {
+      pollAgain_.store(true);
+      *status = status_.load();
+      return QDMI_SUCCESS;
+    }
+  } else if (!timed) {
     statusLock.lock();
   } else if (!statusLock.try_lock_until(deadline) ||
              WaitClock::now() >= deadline) {
@@ -2353,7 +2382,19 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::refreshStatus(
     return mapBraketServiceError(outcome.GetError(), "Braket GetQuantumTask");
   }
 
-  return updateFromTask(outcome.GetResult(), status, queuePosition);
+  const auto result =
+      updateFromTask(outcome.GetResult(), status, queuePosition);
+  if (result == QDMI_SUCCESS) {
+    nextPoll_ = WaitClock::now() + POLL_INTERVAL;
+    if (prefetch) {
+      pollAgain_.store(*status == QDMI_JOB_STATUS_QUEUED ||
+                       *status == QDMI_JOB_STATUS_RUNNING ||
+                       *status == QDMI_JOB_STATUS_SUBMITTED);
+    } else if (*status == QDMI_JOB_STATUS_DONE && pollAgain_.exchange(false)) {
+      startPrefetch(0);
+    }
+  }
+  return result;
 } catch (...) {
   return statusFromCurrentException();
 }
@@ -2431,8 +2472,8 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::resolveResultJson(
   return value.IsObject() ? QDMI_SUCCESS : QDMI_ERROR_FATAL;
 }
 
-auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::fetchResultManifest(
-    const std::optional<size_t> requested) const -> QDMI_STATUS {
+auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::fetchResultManifest() const
+    -> QDMI_STATUS {
   const auto status = status_.load();
   if (status != QDMI_JOB_STATUS_DONE &&
       (!programSet_ || (status != QDMI_JOB_STATUS_FAILED &&
@@ -2516,14 +2557,6 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::fetchResultManifest(
     }
   }
   programStatuses_ = std::move(statuses);
-  if (!retrieved_) {
-    // Work back toward callers reading programs in input order.
-    for (size_t i = programStatuses_.size(); i-- > 0;) {
-      if (i != requested && programStatuses_[i] == QDMI_JOB_STATUS_DONE) {
-        startPrefetch(i);
-      }
-    }
-  }
   return QDMI_SUCCESS;
 }
 
@@ -2531,9 +2564,17 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::fetchMeasurements(
     const size_t programIndex) const -> QDMI_STATUS {
   {
     const std::scoped_lock lock(resultsMutex_);
-    if (const auto result = fetchResultManifest(programIndex);
-        result != QDMI_SUCCESS) {
+    if (const auto result = fetchResultManifest(); result != QDMI_SUCCESS) {
       return result;
+    }
+    if (programSet_ && !prefetchStarted_) {
+      prefetchStarted_ = true;
+      // Work back toward callers reading programs in input order.
+      for (size_t i = programStatuses_.size(); i-- > 0;) {
+        if (i != programIndex && programStatuses_[i] == QDMI_JOB_STATUS_DONE) {
+          startPrefetch(i);
+        }
+      }
     }
     if (programSet_ && programStatuses_[programIndex] != QDMI_JOB_STATUS_DONE) {
       return QDMI_ERROR_BADSTATE;
