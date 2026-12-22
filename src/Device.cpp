@@ -1396,6 +1396,7 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::openDeviceJob(
     }
     uniqueJob->shots_ /= count;
     uniqueJob->programSet_ = true;
+    uniqueJob->prefetchMutex_ = std::make_shared<std::shared_mutex>();
   }
   uniqueJob->programs_ = decltype(uniqueJob->programs_)(count);
   uniqueJob->status_.store(QDMI_JOB_STATUS_SUBMITTED);
@@ -1439,6 +1440,10 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::startPrefetch(
   if (stopPrefetch_.stop_requested()) {
     return;
   }
+  std::call_once(session_->resultExecutorInit_, [this] {
+    session_->resultExecutor_ =
+        std::make_unique<Aws::Utils::Threading::PooledThreadExecutor>(8);
+  });
   static_cast<void>(session_->resultExecutor_->Submit(
       [this, mutex = prefetchMutex_, stop = stopPrefetch_.get_token(),
        programIndex] {
@@ -2093,10 +2098,6 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::submit() -> QDMI_STATUS try {
       session_->submissionExecutor_ =
           std::make_unique<Aws::Utils::Threading::PooledThreadExecutor>(8);
     }
-    if (session_->resultExecutor_ == nullptr) {
-      session_->resultExecutor_ =
-          std::make_unique<Aws::Utils::Threading::PooledThreadExecutor>(8);
-    }
   }
 
   prefetchMutex_ = std::make_shared<std::shared_mutex>();
@@ -2431,8 +2432,8 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::resolveResultJson(
   return value.IsObject() ? QDMI_SUCCESS : QDMI_ERROR_FATAL;
 }
 
-auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::fetchResultManifest(
-    const std::optional<size_t> requested) const -> QDMI_STATUS {
+auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::fetchResultManifest() const
+    -> QDMI_STATUS {
   const auto status = status_.load();
   if (status != QDMI_JOB_STATUS_DONE &&
       (!programSet_ || (status != QDMI_JOB_STATUS_FAILED &&
@@ -2516,14 +2517,6 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::fetchResultManifest(
     }
   }
   programStatuses_ = std::move(statuses);
-  if (!retrieved_) {
-    // Work back toward callers reading programs in input order.
-    for (size_t i = programStatuses_.size(); i-- > 0;) {
-      if (i != requested && programStatuses_[i] == QDMI_JOB_STATUS_DONE) {
-        startPrefetch(i);
-      }
-    }
-  }
   return QDMI_SUCCESS;
 }
 
@@ -2531,9 +2524,17 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::fetchMeasurements(
     const size_t programIndex) const -> QDMI_STATUS {
   {
     const std::scoped_lock lock(resultsMutex_);
-    if (const auto result = fetchResultManifest(programIndex);
-        result != QDMI_SUCCESS) {
+    if (const auto result = fetchResultManifest(); result != QDMI_SUCCESS) {
       return result;
+    }
+    if (programSet_ && !prefetchStarted_) {
+      prefetchStarted_ = true;
+      // Work back toward callers reading programs in input order.
+      for (size_t i = programStatuses_.size(); i-- > 0;) {
+        if (i != programIndex && programStatuses_[i] == QDMI_JOB_STATUS_DONE) {
+          startPrefetch(i);
+        }
+      }
     }
     if (programSet_ && programStatuses_[programIndex] != QDMI_JOB_STATUS_DONE) {
       return QDMI_ERROR_BADSTATE;
