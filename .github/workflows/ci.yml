@@ -31,7 +31,7 @@ jobs:
   docs:
     name: 📚 Docs
     needs: change-detection
-    if: github.event.pull_request.number != 382 && fromJSON(needs.change-detection.outputs.run-docs)
+    if: fromJSON(needs.change-detection.outputs.run-docs)
     uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-docs.yml@e83939ee416074b48eccb2022767de812c701465 # v3.1.1
     with:
       apt-packages: doxygen libcurl4-openssl-dev
@@ -43,7 +43,7 @@ jobs:
   cpp-tests-ubuntu:
     name: 🇨 Test 🐧
     needs: change-detection
-    if: github.event.pull_request.number != 382 && fromJSON(needs.change-detection.outputs.run-cpp-tests)
+    if: fromJSON(needs.change-detection.outputs.run-cpp-tests)
     strategy:
       fail-fast: false
       matrix:
@@ -59,7 +59,7 @@ jobs:
   cpp-tests-macos:
     name: 🇨 Test 🍎
     needs: change-detection
-    if: github.event.pull_request.number != 382 && fromJSON(needs.change-detection.outputs.run-cpp-tests)
+    if: fromJSON(needs.change-detection.outputs.run-cpp-tests)
     strategy:
       fail-fast: false
       matrix:
@@ -78,7 +78,7 @@ jobs:
   cpp-tests-windows:
     name: 🇨 Test 🏁
     needs: change-detection
-    if: github.event.pull_request.number != 382 && fromJSON(needs.change-detection.outputs.run-cpp-tests)
+    if: fromJSON(needs.change-detection.outputs.run-cpp-tests)
     strategy:
       fail-fast: false
       matrix:
@@ -98,7 +98,7 @@ jobs:
   cpp-coverage:
     name: 🇨 Coverage
     needs: change-detection
-    if: github.event.pull_request.number != 382 && fromJSON(needs.change-detection.outputs.run-cpp-tests)
+    if: fromJSON(needs.change-detection.outputs.run-cpp-tests)
     uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-cpp-coverage.yml@e83939ee416074b48eccb2022767de812c701465 # v3.1.1
     with:
       apt-packages: libcurl4-openssl-dev
@@ -109,7 +109,7 @@ jobs:
   cpp-sanitizers:
     name: 🇨 Sanitizers
     needs: change-detection
-    if: github.event.pull_request.number != 382 && fromJSON(needs.change-detection.outputs.run-cpp-tests)
+    if: fromJSON(needs.change-detection.outputs.run-cpp-tests)
     uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-cpp-tests-ubuntu.yml@e83939ee416074b48eccb2022767de812c701465 # v3.1.1
     with:
       apt-packages: libcurl4-openssl-dev
@@ -119,7 +119,7 @@ jobs:
   cpp-install-tests:
     name: 🇨 Installation
     needs: change-detection
-    if: github.event.pull_request.number != 382 && fromJSON(needs.change-detection.outputs.run-cpp-tests)
+    if: fromJSON(needs.change-detection.outputs.run-cpp-tests)
     strategy:
       fail-fast: false
       matrix:
@@ -137,7 +137,7 @@ jobs:
   cpp-linter:
     name: 🇨 Lint
     needs: change-detection
-    if: github.event.pull_request.number != 382 && fromJSON(needs.change-detection.outputs.run-cpp-linter)
+    if: fromJSON(needs.change-detection.outputs.run-cpp-linter)
     uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-cpp-linter.yml@e83939ee416074b48eccb2022767de812c701465 # v3.1.1
     with:
       clang-version: 23
@@ -151,7 +151,7 @@ jobs:
   python-tests:
     name: 🐍 Test
     needs: change-detection
-    if: github.event.pull_request.number != 382 && fromJSON(needs.change-detection.outputs.run-python-tests)
+    if: fromJSON(needs.change-detection.outputs.run-python-tests)
     uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-python-tests.yml@e83939ee416074b48eccb2022767de812c701465 # v3.1.1
     with:
       apt-packages: libcurl4-openssl-dev
@@ -162,7 +162,7 @@ jobs:
   python-coverage:
     name: 🐍 Coverage
     needs: [change-detection, python-tests]
-    if: github.event.pull_request.number != 382 && fromJSON(needs.change-detection.outputs.run-python-tests)
+    if: fromJSON(needs.change-detection.outputs.run-python-tests)
     uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-python-coverage.yml@e83939ee416074b48eccb2022767de812c701465 # v3.1.1
     permissions:
       contents: read
@@ -171,7 +171,7 @@ jobs:
   python-linter:
     name: 🐍 Lint
     needs: change-detection
-    if: github.event.pull_request.number != 382 && fromJSON(needs.change-detection.outputs.run-python-linter)
+    if: fromJSON(needs.change-detection.outputs.run-python-linter)
     uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-python-linter.yml@e83939ee416074b48eccb2022767de812c701465 # v3.1.1
 
   build-python:
@@ -179,13 +179,11 @@ jobs:
     needs: change-detection
     if: fromJSON(needs.change-detection.outputs.run-cd)
     uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-python-packaging-cibuildwheel.yml@e83939ee416074b48eccb2022767de812c701465 # v3.1.1
-    with:
-      runners: '["windows-2025", "windows-11-arm"]'
 
   build-cpp:
     name: 📦 Package C++ binaries
     needs: [change-detection, build-python]
-    if: github.event.pull_request.number != 382 && fromJSON(needs.change-detection.outputs.run-cd)
+    if: fromJSON(needs.change-detection.outputs.run-cd)
     strategy:
       fail-fast: false
       matrix:
@@ -203,7 +201,6 @@ jobs:
     name: ☁️ Live tests
     needs: change-detection
     if: >-
-      github.event.pull_request.number != 382 &&
       (
         fromJSON(needs.change-detection.outputs.run-cpp-tests)
         || fromJSON(needs.change-detection.outputs.run-python-tests)
