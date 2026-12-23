@@ -75,12 +75,16 @@
 #include "aws/core/utils/memory/AWSMemory.h"
 #include "aws/core/utils/memory/stl/AWSStringStream.h"
 #include "aws/core/utils/stream/ResponseStream.h"
+#include "aws/core/utils/threading/Executor.h"
 #include "aws/s3/S3Client.h"
 #include "aws/s3/S3Errors.h"
 #include "aws/s3/S3ServiceClientModel.h"
 #include "aws/s3/model/CreateBucketRequest.h"
 #include "aws/s3/model/GetObjectRequest.h"
 #include "aws/s3/model/GetObjectResult.h"
+#include "aws/s3/model/ListObjectsV2Request.h"
+#include "aws/s3/model/ListObjectsV2Result.h"
+#include "aws/s3/model/Object.h"
 #include "aws/sts/STSClient.h"
 #include "aws/sts/STSErrors.h"
 #include "aws/sts/STSServiceClientModel.h"
@@ -99,6 +103,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <functional>
 #include <future>
 #include <iterator>
 #include <limits>
@@ -108,6 +113,7 @@
 #include <new>
 #include <numbers>
 #include <optional>
+#include <queue>
 #include <span>
 #include <stdlib.h> // NOLINT(modernize-deprecated-headers): POSIX setenv/unsetenv
 #include <string>
@@ -130,6 +136,15 @@ struct AMAZON_BRAKET_QDMI_Device_Job_TestAccess {
         status, nullptr, std::chrono::steady_clock::time_point::max(), true);
   }
 
+  static auto startPrefetch(AMAZON_BRAKET_QDMI_Device_Job job) -> void {
+    job->startPrefetch();
+  }
+
+  static auto finishPrefetch(AMAZON_BRAKET_QDMI_Device_Job job) -> void {
+    const std::scoped_lock lock(*job->prefetchMutex_);
+    job->status_.store(QDMI_JOB_STATUS_DONE);
+  }
+
   static auto setStatus(AMAZON_BRAKET_QDMI_Device_Job job,
                         const QDMI_Job_Status status) -> void {
     job->status_.store(status);
@@ -150,6 +165,14 @@ struct AMAZON_BRAKET_QDMI_Device_Job_TestAccess {
 };
 
 struct AMAZON_BRAKET_QDMI_Device_Session_TestAccess {
+  static auto
+  setResultExecutor(AMAZON_BRAKET_QDMI_Device_Session session,
+                    std::unique_ptr<Aws::Utils::Threading::Executor> executor)
+      -> void {
+    std::call_once(session->resultExecutorInit_, [] {});
+    session->resultExecutor_ = std::move(executor);
+  }
+
   static auto stopSubmissions(AMAZON_BRAKET_QDMI_Device_Session session)
       -> void {
     session->submissionExecutor_->WaitUntilStopped();
@@ -461,6 +484,20 @@ public:
     return Aws::S3::Model::CreateBucketResult{};
   }
 
+  std::map<std::string, std::string> listedETags;
+
+  auto ListObjectsV2(const Aws::S3::Model::ListObjectsV2Request& request) const
+      -> Aws::S3::Model::ListObjectsV2Outcome override {
+    Aws::S3::Model::ListObjectsV2Result result;
+    for (const auto& [key, etag] : listedETags) {
+      if (key.starts_with(request.GetPrefix())) {
+        result.AddContents(
+            Aws::S3::Model::Object{}.WithKey(key).WithETag(etag));
+      }
+    }
+    return result;
+  }
+
   auto GetObject(const Aws::S3::Model::GetObjectRequest& request) const
       -> Aws::S3::Model::GetObjectOutcome override {
     std::unique_lock lock(getMutex_);
@@ -481,6 +518,7 @@ public:
       return Aws::S3::S3Error{std::move(error)};
     }
     Aws::S3::Model::GetObjectResult result;
+    result.SetETag("initial");
     const auto object = objects_.find(request.GetKey());
     result.ReplaceBody(Aws::New<Aws::StringStream>(
         "AmazonBraketQDMIResult",
@@ -4786,6 +4824,130 @@ TEST_F(AmazonBraketQDMINativeJobTest, ForwardsOtherClientsWithoutWrapping) {
   EXPECT_GT(observed->createCalls(), 0U);
   EXPECT_EQ(observed->deviceCalls(), 0U);
   EXPECT_EQ(observedSts->calls(), 0U);
+}
+
+TEST_F(AmazonBraketQDMILocalJobTest, NewPollDefersQueuedProgramReads) {
+  // Drive the worker queue one operation at a time without a timer or sleeps.
+  struct ManualExecutor final : Aws::Utils::Threading::Executor {
+    std::queue<std::function<void()>> pending;
+    auto runNext() -> void {
+      ASSERT_FALSE(pending.empty());
+      const auto work = std::move(pending.front());
+      pending.pop();
+      work();
+    }
+
+  protected:
+    auto SubmitToThread(std::function<void()>&& work) -> bool override {
+      pending.push(std::move(work));
+      return true;
+    }
+  };
+  auto executor = std::make_unique<ManualExecutor>();
+  auto* const worker = executor.get();
+  AMAZON_BRAKET_QDMI_Device_Session_TestAccess::setResultExecutor(
+      session, std::move(executor));
+  Aws::Braket::Model::GetQuantumTaskResult task;
+  task.WithDeviceArn("arn:aws:braket:::device/quantum-simulator/amazon/sv1")
+      .WithStatus(Aws::Braket::Model::QuantumTaskStatus::RUNNING)
+      .WithShots(2)
+      .WithOutputS3Bucket("results")
+      .WithOutputS3Directory("set")
+      .WithActionMetadata(Aws::Braket::Model::ActionMetadata{}
+                              .WithActionType("braket.ir.openqasm.program_set")
+                              .WithProgramCount(2)
+                              .WithExecutableCount(2));
+  AMAZON_BRAKET_QDMI_Device_Session_TestAccess::setClient(
+      session, std::make_unique<StubBraketClient>(task));
+  auto s3 = std::make_unique<StubS3Client>();
+  s3->listedETags.emplace("set/programs/0/results.json", "initial");
+  const auto* observed = s3.get();
+  AMAZON_BRAKET_QDMI_Device_Session_TestAccess::setS3Client(session,
+                                                            std::move(s3));
+  AMAZON_BRAKET_QDMI_Device_Job first = nullptr;
+  AMAZON_BRAKET_QDMI_Device_Job second = nullptr;
+  ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_retrieve_device_job_by_id(
+                session, "first", &first),
+            QDMI_SUCCESS);
+  ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_retrieve_device_job_by_id(
+                session, "second", &second),
+            QDMI_SUCCESS);
+
+  AMAZON_BRAKET_QDMI_Device_Job_TestAccess::startPrefetch(first);
+  worker->runNext(); // Poll and enqueue the first speculative read.
+  AMAZON_BRAKET_QDMI_Device_Job_TestAccess::startPrefetch(second);
+  worker->runNext(); // Yield to the other job's poll.
+  EXPECT_EQ(observed->getObjectCalls(), 0U);
+  worker->runNext();
+  worker->runNext();
+  EXPECT_EQ(observed->getObjectCalls(), 1U);
+
+  AMAZON_BRAKET_QDMI_Device_Job_TestAccess::startPrefetch(first);
+  worker->runNext(); // Rediscover the skipped object.
+  worker->runNext();
+  EXPECT_EQ(observed->getObjectCalls(), 2U);
+  AMAZON_BRAKET_QDMI_device_job_free(first);
+  AMAZON_BRAKET_QDMI_device_job_free(second);
+}
+
+TEST_F(AmazonBraketQDMILocalJobTest, EarlyProgramResultsRequireFinalETags) {
+  const ScopedEnvironment environment(
+      AMAZON_BRAKET_QDMI_DEVICE_ENV_TASK_RESULTS_S3_URI, "s3://results/tasks");
+  Aws::Braket::Model::GetQuantumTaskResult task;
+  task.WithStatus(Aws::Braket::Model::QuantumTaskStatus::RUNNING)
+      .WithOutputS3Bucket("results")
+      .WithOutputS3Directory("set");
+  auto client = std::make_unique<StubBraketClient>(task);
+  client->enableProgramSets();
+  AMAZON_BRAKET_QDMI_Device_Session_TestAccess::setClient(session,
+                                                          std::move(client));
+  auto s3 = std::make_unique<StubS3Client>();
+  s3->setResult(
+      "set/results.json",
+      R"({"taskMetadata":{"programMetadata":[{"executables":[{}]},{"executables":[{}]}]},"programResults":["programs/0/results.json","programs/1/results.json"]})");
+  for (const auto* key :
+       {"set/programs/0/results.json", "set/programs/1/results.json"}) {
+    s3->setResult(
+        key,
+        R"({"source":"program.json","executableResults":[{"inputsIndex":0,"measuredQubits":[0,1],"measurements":[[0,0],[1,1]]}]})");
+  }
+  s3->listedETags = {
+      {"set/programs/0/results.json", "initial"},
+      {"set/programs/1/results.json", "changed"},
+  };
+  const auto* observed = s3.get();
+  AMAZON_BRAKET_QDMI_Device_Session_TestAccess::setS3Client(session,
+                                                            std::move(s3));
+  auto* const job = createConfiguredJob(session);
+  ASSERT_NE(job, nullptr);
+  const std::array<const void*, 2> programs{
+      BELL_STATE_PROGRAM,
+      BELL_STATE_PROGRAM,
+  };
+  const std::array sizes{
+      strlen(BELL_STATE_PROGRAM) + 1,
+      strlen(BELL_STATE_PROGRAM) + 1,
+  };
+  ASSERT_EQ(AMAZON_BRAKET_QDMI_device_job_set_programs(
+                job, QDMI_PROGRAM_FORMAT_QASM3, programs.size(), sizes.data(),
+                programs.data()),
+            QDMI_SUCCESS);
+  ASSERT_EQ(submitAndAwaitAcceptance(job), QDMI_SUCCESS);
+  ASSERT_TRUE(observed->waitForGets(2));
+  size_t size = 0;
+  EXPECT_EQ(AMAZON_BRAKET_QDMI_device_job_get_results(
+                job, 0, QDMI_JOB_RESULT_SHOTS, 0, nullptr, &size),
+            QDMI_ERROR_BADSTATE);
+  AMAZON_BRAKET_QDMI_Device_Job_TestAccess::finishPrefetch(job);
+  for (size_t i = 0; i < programs.size(); ++i) {
+    ASSERT_EQ(AMAZON_BRAKET_QDMI_device_job_get_results(
+                  job, i, QDMI_JOB_RESULT_SHOTS, 0, nullptr, &size),
+              QDMI_SUCCESS);
+  }
+  // Two early reads, the manifest and only the changed object.
+  EXPECT_EQ(observed->getObjectCalls(), 4U);
+  EXPECT_EQ(observed->getObjectKey(), "set/programs/1/results.json");
+  AMAZON_BRAKET_QDMI_device_job_free(job);
 }
 
 TEST_F(AmazonBraketQDMILocalJobTest, ProgramSetsUseOneTaskAndOrderedResults) {

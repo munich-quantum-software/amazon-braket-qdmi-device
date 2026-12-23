@@ -41,6 +41,12 @@ eight-worker pools for submission and result prefetch; these limit local HTTP
 requests, not remote running tasks. Foreground reads use prefetched results when
 available and can fetch results without waiting for the prefetch queue.
 
+For submitted ProgramSets, the device can start downloading results while Braket
+reports `RUNNING`. This uses S3 listing requests when the caller has
+`s3:ListBucket` permission. Results remain unavailable until the task reaches a
+terminal state. The device checks the final manifest and object ETags and falls
+back to normal downloads if it cannot verify an early result.
+
 Submitted jobs are immutable and report `SUBMITTED` while AWS acceptance is
 pending. Submission failures appear through `device_job_check()` and
 `device_job_wait()` with status `FAILED`. Job IDs remain AWS QuantumTask ARNs,
