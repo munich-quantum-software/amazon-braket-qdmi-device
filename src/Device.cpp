@@ -1820,7 +1820,7 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::supportsPrograms(
       range && (shots < range->first || shots > range->second)) {
     return QDMI_ERROR_NOTSUPPORTED;
   }
-  if (count == 1 && !requireProgramSet_) {
+  if (count == 1) {
     return QDMI_SUCCESS;
   }
   const auto& limits = architecture.programSetLimits;
@@ -1864,7 +1864,7 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::setPrograms(
   }
   programs_ = std::move(replacement);
   format_ = format;
-  programSet_ = requireProgramSet_ || count > 1;
+  programSet_ = count > 1;
   return QDMI_SUCCESS;
 } catch (...) {
   return statusFromCurrentException();

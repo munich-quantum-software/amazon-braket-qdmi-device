@@ -4842,60 +4842,6 @@ TEST_F(AmazonBraketQDMINativeJobTest, ForwardsOtherClientsWithoutWrapping) {
   EXPECT_EQ(observedSts->calls(), 0U);
 }
 
-TEST_F(AmazonBraketQDMILocalJobTest, StudySendsSingletonAsProgramSet) {
-  const ScopedEnvironment programSet("QDMI_STUDY_REQUIRE_PROGRAM_SET", "1");
-  Aws::Braket::Model::GetQuantumTaskResult task;
-  task.WithStatus(Aws::Braket::Model::QuantumTaskStatus::COMPLETED)
-      .WithOutputS3Bucket("results")
-      .WithOutputS3Directory("tasks/set");
-  auto client = std::make_unique<StubBraketClient>(task);
-  client->enableProgramSets();
-  const auto* observed = client.get();
-  AMAZON_BRAKET_QDMI_Device_Session_TestAccess::setClient(session,
-                                                          std::move(client));
-  auto s3 = std::make_unique<StubS3Client>(StubS3Client::Configuration{
-      .resultJson =
-          R"({"taskMetadata":{"programMetadata":[{"executables":[{}]}]},"programResults":[{"executableResults":[{"inputsIndex":0,"measuredQubits":[0],"measurements":[[1],[0]]}]}]})",
-  });
-  const auto* observedS3 = s3.get();
-  AMAZON_BRAKET_QDMI_Device_Session_TestAccess::setS3Client(session,
-                                                            std::move(s3));
-  auto* const job = createConfiguredJob(session);
-  ASSERT_NE(job, nullptr);
-  size_t shots = 1;
-  EXPECT_EQ(AMAZON_BRAKET_QDMI_device_job_set_parameter(
-                job, QDMI_DEVICE_JOB_PARAMETER_SHOTSNUM, sizeof(shots), &shots),
-            QDMI_ERROR_NOTSUPPORTED);
-  shots = 2;
-  ASSERT_EQ(AMAZON_BRAKET_QDMI_device_job_set_parameter(
-                job, QDMI_DEVICE_JOB_PARAMETER_SHOTSNUM, sizeof(shots), &shots),
-            QDMI_SUCCESS);
-  constexpr char uri[] = "s3://results/tasks";
-  ASSERT_EQ(AMAZON_BRAKET_QDMI_device_job_set_parameter(
-                job, AMAZON_BRAKET_QDMI_DEVICE_JOB_PARAMETER_OUTPUTS3URI,
-                sizeof(uri), uri),
-            QDMI_SUCCESS);
-  ASSERT_EQ(submitAndAwaitAcceptance(job), QDMI_SUCCESS);
-  EXPECT_EQ(observed->shots(), 2);
-  const Aws::Utils::Json::JsonValue action(observed->action());
-  EXPECT_EQ(action.View().GetObject("braketSchemaHeader").GetString("name"),
-            "braket.ir.openqasm.program_set");
-  const auto programs = action.View().GetArray("programs");
-  ASSERT_EQ(programs.GetLength(), 1U);
-  EXPECT_EQ(programs[0].GetString("source"), BELL_STATE_PROGRAM);
-  QDMI_Job_Status status{};
-  ASSERT_EQ(AMAZON_BRAKET_QDMI_device_job_check(job, &status), QDMI_SUCCESS);
-  EXPECT_EQ(status, QDMI_JOB_STATUS_DONE);
-  std::array<char, 4> result{};
-  ASSERT_EQ(
-      AMAZON_BRAKET_QDMI_device_job_get_results(
-          job, 0, QDMI_JOB_RESULT_SHOTS, result.size(), result.data(), nullptr),
-      QDMI_SUCCESS);
-  EXPECT_STREQ(result.data(), "1,0");
-  // The driver may also have read the result in the background.
-  EXPECT_GE(observedS3->getObjectCalls(), 1U);
-}
-
 #if GTEST_HAS_DEATH_TEST
 /// Drives the local job fixture by hand, so that tracing can be switched on
 /// before the fixture makes its first device call.
