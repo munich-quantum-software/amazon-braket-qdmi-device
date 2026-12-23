@@ -320,6 +320,7 @@ private:
       jobs_;
   mutable std::mutex jobsMutex_;
 
+  std::atomic_size_t prefetchEpoch_{0};
   std::jthread pollTimer_;
   auto pollPendingJobs(const std::stop_token& stop) -> void;
 
@@ -452,10 +453,9 @@ private:
       earlyResults_;
 
   template <class Work> auto enqueue(Work work) const noexcept -> void;
-  /// A zero budget validates downloaded objects after the task finishes.
-  auto scanResults(size_t budget) const noexcept -> void;
-  auto startPrefetch(std::optional<size_t> programIndex = std::nullopt,
-                     size_t budget = 0) const noexcept -> void;
+  auto scanResults(bool final) const noexcept -> void;
+  auto startPrefetch(
+      std::optional<size_t> programIndex = std::nullopt) const noexcept -> void;
   auto awaitSubmission() const -> QDMI_STATUS;
   /// Requires resultsMutex_.
   auto fetchResultManifest() const -> QDMI_STATUS;

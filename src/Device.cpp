@@ -1432,25 +1432,12 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::pollPendingJobs(
   // One session timer keeps idle polls off the result workers.
   std::condition_variable_any timer;
   std::unique_lock lock(jobsMutex_);
-  std::vector<AMAZON_BRAKET_QDMI_Device_Job> running;
   while (!timer.wait_for(lock, stop, std::chrono::milliseconds{500},
                          [&stop] { return stop.stop_requested(); })) {
-    running.clear();
-    for (const auto& [job, storage] : jobs_) {
-      if (!job->pollAgain_.exchange(false)) {
-        continue;
+    for (const auto& entry : jobs_) {
+      if (entry.first->pollAgain_.exchange(false)) {
+        entry.first->startPrefetch();
       }
-      if (job->status_.load() == QDMI_JOB_STATUS_RUNNING && job->programSet_) {
-        running.push_back(job);
-      } else {
-        job->startPrefetch();
-      }
-    }
-    // Share six waves of eight reads per tick. A burst of early results
-    // must leave workers available for status checks and completed tasks.
-    constexpr size_t readsPerTick = 48;
-    for (const auto* job : running) {
-      job->startPrefetch(std::nullopt, readsPerTick / running.size());
     }
   }
 }
@@ -1500,17 +1487,19 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::enqueue(Work work) const noexcept
 }
 
 auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::startPrefetch(
-    const std::optional<size_t> programIndex,
-    const size_t budget) const noexcept -> void {
-  enqueue([this, programIndex, budget] {
+    const std::optional<size_t> programIndex) const noexcept -> void {
+  // New polls and completed tasks supersede speculative reads still in the
+  // queue.
+  ++session_->prefetchEpoch_;
+  enqueue([this, programIndex] {
     QDMI_Job_Status status = QDMI_JOB_STATUS_SUBMITTED;
     if (!programIndex &&
         refreshStatus(&status, nullptr, WaitClock::time_point::max(), true) !=
             QDMI_SUCCESS) {
       return;
     }
-    if (budget != 0 && status == QDMI_JOB_STATUS_RUNNING) {
-      scanResults(budget);
+    if (programSet_ && status == QDMI_JOB_STATUS_RUNNING) {
+      scanResults(false);
     }
     if (programIndex || status == QDMI_JOB_STATUS_DONE ||
         status == QDMI_JOB_STATUS_FAILED ||
@@ -2450,8 +2439,7 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::wait(const size_t timeout) const
 }
 
 auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::scanResults(
-    size_t budget) const noexcept -> void try {
-  const bool final = budget == 0;
+    const bool final) const noexcept -> void try {
   Aws::S3::Model::ListObjectsV2Request request;
   {
     const std::scoped_lock lock(jobMutex_);
@@ -2468,6 +2456,7 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::scanResults(
     request.SetBucket(outputS3Bucket_);
     request.SetPrefix(outputS3Directory_ + "/programs/");
   }
+  const auto epoch = session_->prefetchEpoch_.load();
   auto outcome = session_->getS3Client()->ListObjectsV2(request);
   const std::scoped_lock lock(jobMutex_);
   if (!outcome.IsSuccess() ||
@@ -2488,12 +2477,13 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::scanResults(
     });
     return;
   }
-  if (status_.load() != QDMI_JOB_STATUS_RUNNING) {
+  if (status_.load() != QDMI_JOB_STATUS_RUNNING ||
+      epoch != session_->prefetchEpoch_.load()) {
     return;
   }
   // The layout is a hint. The final manifest selects the actual keys.
   for (const auto& object : objects) {
-    if (budget == 0 || earlyResults_.size() >= 2 * programs_.size()) {
+    if (earlyResults_.size() >= 2 * programs_.size()) {
       break;
     }
     const auto& key = object.GetKey();
@@ -2502,8 +2492,12 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::scanResults(
         !earlyResults_.try_emplace(key).second) {
       continue;
     }
-    --budget;
-    enqueue([this, key, bucket = request.GetBucket()] {
+    enqueue([this, key, epoch, bucket = request.GetBucket()] {
+      if (epoch != session_->prefetchEpoch_.load()) {
+        const std::scoped_lock guard(jobMutex_);
+        earlyResults_.erase(key);
+        return;
+      }
       if (status_.load() != QDMI_JOB_STATUS_RUNNING) {
         return;
       }
@@ -2601,7 +2595,7 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::fetchResultManifest() const
   }
   if (!resultManifest_) {
     if (programSet_) {
-      scanResults(0);
+      scanResults(true);
     }
     Aws::Utils::Json::JsonValue manifest;
     bool missingKey = false;

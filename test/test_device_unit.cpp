@@ -75,6 +75,7 @@
 #include "aws/core/utils/memory/AWSMemory.h"
 #include "aws/core/utils/memory/stl/AWSStringStream.h"
 #include "aws/core/utils/stream/ResponseStream.h"
+#include "aws/core/utils/threading/Executor.h"
 #include "aws/s3/S3Client.h"
 #include "aws/s3/S3Errors.h"
 #include "aws/s3/S3ServiceClientModel.h"
@@ -102,6 +103,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <functional>
 #include <future>
 #include <iterator>
 #include <limits>
@@ -111,6 +113,7 @@
 #include <new>
 #include <numbers>
 #include <optional>
+#include <queue>
 #include <span>
 #include <stdlib.h> // NOLINT(modernize-deprecated-headers): POSIX setenv/unsetenv
 #include <string>
@@ -131,6 +134,10 @@ struct AMAZON_BRAKET_QDMI_Device_Job_TestAccess {
       -> QDMI_STATUS {
     return job->refreshStatus(
         status, nullptr, std::chrono::steady_clock::time_point::max(), true);
+  }
+
+  static auto startPrefetch(AMAZON_BRAKET_QDMI_Device_Job job) -> void {
+    job->startPrefetch();
   }
 
   static auto finishPrefetch(AMAZON_BRAKET_QDMI_Device_Job job) -> void {
@@ -158,6 +165,14 @@ struct AMAZON_BRAKET_QDMI_Device_Job_TestAccess {
 };
 
 struct AMAZON_BRAKET_QDMI_Device_Session_TestAccess {
+  static auto
+  setResultExecutor(AMAZON_BRAKET_QDMI_Device_Session session,
+                    std::unique_ptr<Aws::Utils::Threading::Executor> executor)
+      -> void {
+    std::call_once(session->resultExecutorInit_, [] {});
+    session->resultExecutor_ = std::move(executor);
+  }
+
   static auto stopSubmissions(AMAZON_BRAKET_QDMI_Device_Session session)
       -> void {
     session->submissionExecutor_->WaitUntilStopped();
@@ -4809,6 +4824,70 @@ TEST_F(AmazonBraketQDMINativeJobTest, ForwardsOtherClientsWithoutWrapping) {
   EXPECT_GT(observed->createCalls(), 0U);
   EXPECT_EQ(observed->deviceCalls(), 0U);
   EXPECT_EQ(observedSts->calls(), 0U);
+}
+
+TEST_F(AmazonBraketQDMILocalJobTest, NewPollDefersQueuedProgramReads) {
+  // Drive the worker queue one operation at a time without a timer or sleeps.
+  struct ManualExecutor final : Aws::Utils::Threading::Executor {
+    std::queue<std::function<void()>> pending;
+    auto runNext() -> void {
+      ASSERT_FALSE(pending.empty());
+      const auto work = std::move(pending.front());
+      pending.pop();
+      work();
+    }
+
+  protected:
+    auto SubmitToThread(std::function<void()>&& work) -> bool override {
+      pending.push(std::move(work));
+      return true;
+    }
+  };
+  auto executor = std::make_unique<ManualExecutor>();
+  auto* const worker = executor.get();
+  AMAZON_BRAKET_QDMI_Device_Session_TestAccess::setResultExecutor(
+      session, std::move(executor));
+  Aws::Braket::Model::GetQuantumTaskResult task;
+  task.WithDeviceArn("arn:aws:braket:::device/quantum-simulator/amazon/sv1")
+      .WithStatus(Aws::Braket::Model::QuantumTaskStatus::RUNNING)
+      .WithShots(2)
+      .WithOutputS3Bucket("results")
+      .WithOutputS3Directory("set")
+      .WithActionMetadata(Aws::Braket::Model::ActionMetadata{}
+                              .WithActionType("braket.ir.openqasm.program_set")
+                              .WithProgramCount(2)
+                              .WithExecutableCount(2));
+  AMAZON_BRAKET_QDMI_Device_Session_TestAccess::setClient(
+      session, std::make_unique<StubBraketClient>(task));
+  auto s3 = std::make_unique<StubS3Client>();
+  s3->listedETags.emplace("set/programs/0/results.json", "initial");
+  const auto* observed = s3.get();
+  AMAZON_BRAKET_QDMI_Device_Session_TestAccess::setS3Client(session,
+                                                            std::move(s3));
+  AMAZON_BRAKET_QDMI_Device_Job first = nullptr;
+  AMAZON_BRAKET_QDMI_Device_Job second = nullptr;
+  ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_retrieve_device_job_by_id(
+                session, "first", &first),
+            QDMI_SUCCESS);
+  ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_retrieve_device_job_by_id(
+                session, "second", &second),
+            QDMI_SUCCESS);
+
+  AMAZON_BRAKET_QDMI_Device_Job_TestAccess::startPrefetch(first);
+  worker->runNext(); // Poll and enqueue the first speculative read.
+  AMAZON_BRAKET_QDMI_Device_Job_TestAccess::startPrefetch(second);
+  worker->runNext(); // Yield to the other job's poll.
+  EXPECT_EQ(observed->getObjectCalls(), 0U);
+  worker->runNext();
+  worker->runNext();
+  EXPECT_EQ(observed->getObjectCalls(), 1U);
+
+  AMAZON_BRAKET_QDMI_Device_Job_TestAccess::startPrefetch(first);
+  worker->runNext(); // Rediscover the skipped object.
+  worker->runNext();
+  EXPECT_EQ(observed->getObjectCalls(), 2U);
+  AMAZON_BRAKET_QDMI_device_job_free(first);
+  AMAZON_BRAKET_QDMI_device_job_free(second);
 }
 
 TEST_F(AmazonBraketQDMILocalJobTest, EarlyProgramResultsRequireFinalETags) {
