@@ -1510,12 +1510,6 @@ AMAZON_BRAKET_QDMI_Device_Job_impl_d::~AMAZON_BRAKET_QDMI_Device_Job_impl_d() {
 
 auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::startPrefetch(
     const std::optional<size_t> programIndex) const noexcept -> void try {
-  /// The study's one-batch-at-a-time protocols poll and download in the
-  /// foreground only, as their runs of December 2026 did.
-  if (amazon::braket::qdmi::detail::getEnvironment("QDMI_STUDY_MANUAL_POLL") ==
-      "1") {
-    return;
-  }
   if (stopPrefetch_.stop_requested()) {
     return;
   }

@@ -4842,9 +4842,8 @@ TEST_F(AmazonBraketQDMINativeJobTest, ForwardsOtherClientsWithoutWrapping) {
   EXPECT_EQ(observedSts->calls(), 0U);
 }
 
-TEST_F(AmazonBraketQDMILocalJobTest, StudyPollsSingletonProgramSetOnDemand) {
+TEST_F(AmazonBraketQDMILocalJobTest, StudySendsSingletonAsProgramSet) {
   const ScopedEnvironment programSet("QDMI_STUDY_REQUIRE_PROGRAM_SET", "1");
-  const ScopedEnvironment manualPoll("QDMI_STUDY_MANUAL_POLL", "1");
   Aws::Braket::Model::GetQuantumTaskResult task;
   task.WithStatus(Aws::Braket::Model::QuantumTaskStatus::COMPLETED)
       .WithOutputS3Bucket("results")
@@ -4887,15 +4886,14 @@ TEST_F(AmazonBraketQDMILocalJobTest, StudyPollsSingletonProgramSetOnDemand) {
   QDMI_Job_Status status{};
   ASSERT_EQ(AMAZON_BRAKET_QDMI_device_job_check(job, &status), QDMI_SUCCESS);
   EXPECT_EQ(status, QDMI_JOB_STATUS_DONE);
-  EXPECT_EQ(observed->calls(), 1U);
-  EXPECT_EQ(observedS3->getObjectCalls(), 0U);
   std::array<char, 4> result{};
   ASSERT_EQ(
       AMAZON_BRAKET_QDMI_device_job_get_results(
           job, 0, QDMI_JOB_RESULT_SHOTS, result.size(), result.data(), nullptr),
       QDMI_SUCCESS);
   EXPECT_STREQ(result.data(), "1,0");
-  EXPECT_EQ(observedS3->getObjectCalls(), 1U);
+  // The driver may also have read the result in the background.
+  EXPECT_GE(observedS3->getObjectCalls(), 1U);
 }
 
 #if GTEST_HAS_DEATH_TEST
@@ -4904,7 +4902,6 @@ TEST_F(AmazonBraketQDMILocalJobTest, StudyPollsSingletonProgramSetOnDemand) {
 class TracedLocalJobRun : public AmazonBraketQDMILocalJobTest {
 public:
   void TestBody() override {
-    const ScopedEnvironment manualPoll("QDMI_STUDY_MANUAL_POLL", "1");
     // Read the trace while it is still open: only flushed records are there.
     bool complete = true;
     const auto readEvents = [&complete] {
@@ -4945,12 +4942,19 @@ public:
 
     QDMI_Job_Status status{};
     ASSERT_EQ(AMAZON_BRAKET_QDMI_device_job_check(job, &status), QDMI_SUCCESS);
+    // The driver's background poll may be the one that saw the terminal state.
+    // It flushes when its own status request ends, a moment after this check,
+    // and this check's own span then waits for the next flush.
     events = readEvents();
+    for (int attempt = 0;
+         attempt < 500 &&
+         (!complete || std::ranges::count(events, "provider_timing") == 0);
+         ++attempt) {
+      std::this_thread::sleep_for(std::chrono::milliseconds{10});
+      events = readEvents();
+    }
     EXPECT_TRUE(complete);
-    EXPECT_EQ(std::ranges::count(events, "provider_timing"), 1);
-    // The flush follows the outermost span of the call.
-    ASSERT_FALSE(events.empty());
-    EXPECT_EQ(events.back(), "job_check_entry");
+    EXPECT_GE(std::ranges::count(events, "provider_timing"), 1);
   }
 
   void run() {
