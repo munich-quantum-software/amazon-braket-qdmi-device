@@ -1073,32 +1073,6 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::fetchDeviceArchitecture(
   // Transfer Parsed Data to Cached Architecture
   architecture->programSetLimits = properties.programSetLimits;
   parseTrace.finish();
-  if (const auto path = amazon::braket::qdmi::detail::getEnvironment(
-          "QDMI_STUDY_CAPABILITIES_FILE");
-      path && !path->empty()) {
-    Aws::Utils::Json::JsonValue capabilities;
-    capabilities
-        .WithBool("physical_qubits", architecture->supportPhysicalQubits)
-        .WithBool("verbatim", architecture->supportVerbatim);
-    if (const auto& shots = properties.shotsRange) {
-      capabilities
-          .WithInt64("shots_minimum", static_cast<long long>(shots->first))
-          .WithInt64("shots_maximum", static_cast<long long>(shots->second));
-    }
-    if (const auto& limits = architecture->programSetLimits) {
-      capabilities
-          .WithInt64("maximum_executables",
-                     static_cast<long long>(limits->maximumExecutables))
-          .WithInt64("minimum_total_shots",
-                     static_cast<long long>(limits->minimumTotalShots))
-          .WithInt64("maximum_total_shots",
-                     static_cast<long long>(limits->maximumTotalShots));
-    }
-    std::ofstream output(*path);
-    output.exceptions(std::ios::failbit | std::ios::badbit);
-    output << capabilities.View().WriteCompact() << '\n';
-    output.close();
-  }
   architecture->shotsRange = properties.shotsRange;
   architecture->couplingMap = std::move(properties.couplingMap);
 

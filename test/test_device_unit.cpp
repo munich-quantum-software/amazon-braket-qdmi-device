@@ -4936,9 +4936,6 @@ TEST_F(AmazonBraketQDMILocalJobTest, ProgramSetsUseOneTaskAndOrderedResults) {
           std::chrono::steady_clock::now().time_since_epoch().count());
   const ScopedEnvironment captureWire("QDMI_STUDY_WIRE_PROGRAMS",
                                       wirePath.c_str());
-  const auto capabilitiesPath = wirePath + ".capabilities";
-  const ScopedEnvironment captureCapabilities("QDMI_STUDY_CAPABILITIES_FILE",
-                                              capabilitiesPath.c_str());
   Aws::Braket::Model::GetQuantumTaskResult task;
   task.WithStatus(Aws::Braket::Model::QuantumTaskStatus::COMPLETED)
       .WithOutputS3Bucket("results")
@@ -5035,20 +5032,6 @@ TEST_F(AmazonBraketQDMILocalJobTest, ProgramSetsUseOneTaskAndOrderedResults) {
   EXPECT_FALSE(std::getline(input, line));
   input.close();
   std::remove(wirePath.c_str());
-  std::ifstream capabilitiesInput(capabilitiesPath);
-  ASSERT_TRUE(std::getline(capabilitiesInput, line));
-  const Aws::Utils::Json::JsonValue capabilities(line.c_str());
-  ASSERT_TRUE(capabilities.WasParseSuccessful());
-  const auto values = capabilities.View();
-  EXPECT_FALSE(values.GetBool("verbatim"));
-  EXPECT_FALSE(values.GetBool("physical_qubits"));
-  EXPECT_EQ(values.GetInt64("shots_minimum"), 1);
-  EXPECT_EQ(values.GetInt64("shots_maximum"), 1000);
-  EXPECT_EQ(values.GetInt64("maximum_executables"), 100);
-  EXPECT_EQ(values.GetInt64("minimum_total_shots"), 2);
-  EXPECT_EQ(values.GetInt64("maximum_total_shots"), 1000);
-  capabilitiesInput.close();
-  std::remove(capabilitiesPath.c_str());
   EXPECT_EQ(payloads[1].GetObject("braketSchemaHeader").GetString("name"),
             "braket.ir.openqasm.program");
   EXPECT_EQ(payloads[2].GetString("source"),
