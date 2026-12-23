@@ -102,10 +102,12 @@
 #include "aws/s3/S3Client.h"
 #include "aws/s3/S3ClientConfiguration.h"
 #include "aws/s3/S3Errors.h"
+#include "aws/s3/S3ServiceClientModel.h"
 #include "aws/s3/model/BucketLocationConstraint.h"
 #include "aws/s3/model/CreateBucketConfiguration.h"
 #include "aws/s3/model/CreateBucketRequest.h"
 #include "aws/s3/model/GetObjectRequest.h"
+#include "aws/s3/model/ListObjectsV2Request.h"
 #include "aws/sts/STSClient.h"
 #include "aws/sts/STSServiceClientModel.h"
 #include "aws/sts/model/GetCallerIdentityRequest.h"
@@ -1430,12 +1432,25 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::pollPendingJobs(
   // One session timer keeps idle polls off the result workers.
   std::condition_variable_any timer;
   std::unique_lock lock(jobsMutex_);
+  std::vector<AMAZON_BRAKET_QDMI_Device_Job> running;
   while (!timer.wait_for(lock, stop, std::chrono::milliseconds{500},
                          [&stop] { return stop.stop_requested(); })) {
-    for (const auto& entry : jobs_) {
-      if (entry.first->pollAgain_.exchange(false)) {
-        entry.first->startPrefetch();
+    running.clear();
+    for (const auto& [job, storage] : jobs_) {
+      if (!job->pollAgain_.exchange(false)) {
+        continue;
       }
+      if (job->status_.load() == QDMI_JOB_STATUS_RUNNING && job->programSet_) {
+        running.push_back(job);
+      } else {
+        job->startPrefetch();
+      }
+    }
+    // Share six waves of eight reads per tick. A burst of early results
+    // must leave workers available for status checks and completed tasks.
+    constexpr size_t readsPerTick = 48;
+    for (const auto* job : running) {
+      job->startPrefetch(std::nullopt, readsPerTick / running.size());
     }
   }
 }
@@ -1453,8 +1468,9 @@ AMAZON_BRAKET_QDMI_Device_Job_impl_d::~AMAZON_BRAKET_QDMI_Device_Job_impl_d() {
   }
 }
 
-auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::startPrefetch(
-    const std::optional<size_t> programIndex) const noexcept -> void try {
+template <class Work>
+auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::enqueue(Work work) const noexcept
+    -> void try {
   if (stopPrefetch_.stop_requested()) {
     return;
   }
@@ -1463,25 +1479,12 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::startPrefetch(
         std::make_unique<Aws::Utils::Threading::PooledThreadExecutor>(8);
   });
   static_cast<void>(session_->resultExecutor_->Submit(
-      [this, mutex = prefetchMutex_, stop = stopPrefetch_.get_token(),
-       programIndex] {
+      [mutex = prefetchMutex_, stop = stopPrefetch_.get_token(),
+       work = std::move(work)] {
         try {
           const std::shared_lock lifetimeLock(*mutex);
-          if (stop.stop_requested()) {
-            return;
-          }
-          QDMI_Job_Status status = QDMI_JOB_STATUS_SUBMITTED;
-          if (!programIndex &&
-              refreshStatus(&status, nullptr, WaitClock::time_point::max(),
-                            true) != QDMI_SUCCESS) {
-            return;
-          }
-          if (programIndex || status == QDMI_JOB_STATUS_DONE ||
-              status == QDMI_JOB_STATUS_FAILED ||
-              status == QDMI_JOB_STATUS_CANCELED) {
-            static_cast<void>(getResults(programIndex.value_or(0),
-                                         QDMI_JOB_RESULT_SHOTS, 0, nullptr,
-                                         nullptr));
+          if (!stop.stop_requested()) {
+            work();
           }
         } catch (...) {
           /// Prefetch is optional; foreground calls retain normal error
@@ -1494,6 +1497,28 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::startPrefetch(
   /// Prefetch is optional; foreground calls report errors.
   std::fputs("Could not start result prefetch; using on-demand retrieval.\n",
              stderr);
+}
+
+auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::startPrefetch(
+    const std::optional<size_t> programIndex,
+    const size_t budget) const noexcept -> void {
+  enqueue([this, programIndex, budget] {
+    QDMI_Job_Status status = QDMI_JOB_STATUS_SUBMITTED;
+    if (!programIndex &&
+        refreshStatus(&status, nullptr, WaitClock::time_point::max(), true) !=
+            QDMI_SUCCESS) {
+      return;
+    }
+    if (budget != 0 && status == QDMI_JOB_STATUS_RUNNING) {
+      scanResults(budget);
+    }
+    if (programIndex || status == QDMI_JOB_STATUS_DONE ||
+        status == QDMI_JOB_STATUS_FAILED ||
+        status == QDMI_JOB_STATUS_CANCELED) {
+      static_cast<void>(getResults(programIndex.value_or(0),
+                                   QDMI_JOB_RESULT_SHOTS, 0, nullptr, nullptr));
+    }
+  });
 }
 
 auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::awaitSubmission() const
@@ -2424,6 +2449,82 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::wait(const size_t timeout) const
   return statusFromCurrentException();
 }
 
+auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::scanResults(
+    size_t budget) const noexcept -> void try {
+  const bool final = budget == 0;
+  Aws::S3::Model::ListObjectsV2Request request;
+  {
+    const std::scoped_lock lock(jobMutex_);
+    if (final) {
+      std::erase_if(earlyResults_, [](const auto& entry) {
+        return entry.second.GetETag().empty();
+      });
+    }
+    if (listFailed_ || outputS3Bucket_.empty() || outputS3Directory_.empty() ||
+        (final ? earlyResults_.empty()
+               : earlyResults_.size() == 2 * programs_.size())) {
+      return;
+    }
+    request.SetBucket(outputS3Bucket_);
+    request.SetPrefix(outputS3Directory_ + "/programs/");
+  }
+  auto outcome = session_->getS3Client()->ListObjectsV2(request);
+  const std::scoped_lock lock(jobMutex_);
+  if (!outcome.IsSuccess() ||
+      (!earlyBucket_.empty() && earlyBucket_ != request.GetBucket())) {
+    listFailed_ = true;
+    earlyResults_.clear();
+    return;
+  }
+  earlyBucket_ = request.GetBucket();
+  const auto& objects = outcome.GetResult().GetContents();
+  if (final) {
+    // Only reuse objects whose contents still match after completion.
+    std::erase_if(earlyResults_, [&objects](const auto& entry) {
+      return std::ranges::none_of(objects, [&entry](const auto& object) {
+        return object.GetKey() == entry.first &&
+               object.GetETag() == entry.second.GetETag();
+      });
+    });
+    return;
+  }
+  if (status_.load() != QDMI_JOB_STATUS_RUNNING) {
+    return;
+  }
+  // The layout is a hint. The final manifest selects the actual keys.
+  for (const auto& object : objects) {
+    if (budget == 0 || earlyResults_.size() >= 2 * programs_.size()) {
+      break;
+    }
+    const auto& key = object.GetKey();
+    if ((!key.ends_with("/results.json") &&
+         !key.ends_with("/executables/0.json")) ||
+        !earlyResults_.try_emplace(key).second) {
+      continue;
+    }
+    --budget;
+    enqueue([this, key, bucket = request.GetBucket()] {
+      if (status_.load() != QDMI_JOB_STATUS_RUNNING) {
+        return;
+      }
+      Aws::S3::Model::GetObjectRequest get;
+      get.SetBucket(bucket);
+      get.SetKey(key);
+      auto result = session_->getS3Client()->GetObject(get);
+      if (result.IsSuccess()) {
+        const std::scoped_lock guard(jobMutex_);
+        if (!listFailed_ && status_.load() == QDMI_JOB_STATUS_RUNNING) {
+          earlyResults_.at(key) = result.GetResultWithOwnership();
+        }
+      }
+    });
+  }
+} catch (...) {
+  const std::scoped_lock lock(jobMutex_);
+  listFailed_ = true;
+  earlyResults_.clear();
+}
+
 auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::readResultJson(
     const std::string& relativePath, Aws::Utils::Json::JsonValue& json,
     bool* missingKey) const -> QDMI_STATUS {
@@ -2445,7 +2546,18 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::readResultJson(
     request.SetBucket(location[0].AsString());
     request.SetKey(location[1].AsString() + "/" + relativePath);
   }
-  auto outcome = session_->getS3Client()->GetObject(request);
+  auto outcome = [&]() -> Aws::S3::Model::GetObjectOutcome {
+    if (programSet_) {
+      const std::scoped_lock lock(jobMutex_);
+      if (request.GetBucket() == earlyBucket_) {
+        if (const auto entry = earlyResults_.extract(request.GetKey());
+            !entry.empty()) {
+          return std::move(entry.mapped());
+        }
+      }
+    }
+    return session_->getS3Client()->GetObject(request);
+  }();
   if (!outcome.IsSuccess()) {
     if (missingKey != nullptr &&
         outcome.GetError().GetErrorType() == Aws::S3::S3Errors::NO_SUCH_KEY) {
@@ -2488,6 +2600,9 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::fetchResultManifest() const
     }
   }
   if (!resultManifest_) {
+    if (programSet_) {
+      scanResults(0);
+    }
     Aws::Utils::Json::JsonValue manifest;
     bool missingKey = false;
     if (const auto result = readResultJson(

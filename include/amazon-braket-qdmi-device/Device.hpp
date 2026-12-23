@@ -77,6 +77,7 @@
 #include "aws/core/utils/json/JsonSerializer.h"
 #include "aws/core/utils/threading/Executor.h"
 #include "aws/s3/S3Client.h"
+#include "aws/s3/model/GetObjectResult.h"
 #include "aws/sts/STSClient.h"
 
 #include <algorithm>
@@ -444,8 +445,17 @@ private:
   mutable std::mutex resultsMutex_;
   mutable bool prefetchStarted_ = false;
 
-  auto startPrefetch(
-      std::optional<size_t> programIndex = std::nullopt) const noexcept -> void;
+  // Protected by jobMutex_. An empty ETag marks a pending download.
+  mutable bool listFailed_ = false;
+  mutable std::string earlyBucket_;
+  mutable std::unordered_map<std::string, Aws::S3::Model::GetObjectResult>
+      earlyResults_;
+
+  template <class Work> auto enqueue(Work work) const noexcept -> void;
+  /// A zero budget validates downloaded objects after the task finishes.
+  auto scanResults(size_t budget) const noexcept -> void;
+  auto startPrefetch(std::optional<size_t> programIndex = std::nullopt,
+                     size_t budget = 0) const noexcept -> void;
   auto awaitSubmission() const -> QDMI_STATUS;
   /// Requires resultsMutex_.
   auto fetchResultManifest() const -> QDMI_STATUS;
