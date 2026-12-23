@@ -22,6 +22,7 @@
 #include "aws/core/utils/json/JsonSerializer.h"
 #include "gtest/gtest.h"
 
+#include <cstddef>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -40,8 +41,20 @@ TEST(MeasurementResultParserTest, OrdersColumnsByMeasuredQubit) {
     const auto results =
         amazon::braket::qdmi::parseMeasurementResults(json.View());
 
-    EXPECT_EQ(results, (std::vector<std::string>{"001", "101", "001"}));
+    EXPECT_EQ(results.shots, "001,101,001");
   }
+}
+
+TEST(MeasurementResultParserTest, CountsEmptyOutputs) {
+  const Aws::Utils::Json::JsonValue none(
+      R"({"measuredQubits":[],"measurements":[]})");
+  const Aws::Utils::Json::JsonValue one(
+      R"({"measuredQubits":[],"measurements":[[]]})");
+  const auto empty = amazon::braket::qdmi::parseMeasurementResults(none.View());
+  const auto single = amazon::braket::qdmi::parseMeasurementResults(one.View());
+  EXPECT_EQ(empty.shots, single.shots);
+  EXPECT_TRUE(empty.histogram().counts.empty());
+  EXPECT_EQ(single.histogram().counts, std::vector<size_t>{1});
 }
 
 TEST(MeasurementResultParserTest, ProjectsReadoutFromReturnedSource) {
@@ -58,23 +71,27 @@ TEST(MeasurementResultParserTest, ProjectsReadoutFromReturnedSource) {
   };
   const auto selected =
       response("bit[2] c;\nc[0] = measure q[0];\nc[1] = measure q[2];\n");
-  EXPECT_EQ(amazon::braket::qdmi::parseMeasurementResults(selected.View()),
-            (std::vector<std::string>{"11", "01"}));
+  EXPECT_EQ(
+      amazon::braket::qdmi::parseMeasurementResults(selected.View()).shots,
+      "11,01");
   const auto physical =
       response("bit[2] c;\nc[0] = measure $0;\nc[1] = measure $2;\n");
-  EXPECT_EQ(amazon::braket::qdmi::parseMeasurementResults(physical.View()),
-            (std::vector<std::string>{"11", "01"}));
+  EXPECT_EQ(
+      amazon::braket::qdmi::parseMeasurementResults(physical.View()).shots,
+      "11,01");
   const auto unmarked = response("");
   EXPECT_EQ(amazon::braket::qdmi::parseMeasurementResults(
                 unmarked.View(), "OPENQASM 3;\nqubit[3] q;\nmeasure "
-                                 "q[0];\nmeasure q[1];\nmeasure q[2];\n"),
-            (std::vector<std::string>{"", ""}));
+                                 "q[0];\nmeasure q[1];\nmeasure q[2];\n")
+                .shots,
+            ",");
   EXPECT_EQ(amazon::braket::qdmi::parseMeasurementResults(
-                unmarked.View(), "OPENQASM 3;\nqubit[3] q;\nh q[0];\n"),
-            (std::vector<std::string>{"", ""}));
+                unmarked.View(), "OPENQASM 3;\nqubit[3] q;\nh q[0];\n")
+                .shots,
+            ",");
   const auto empty = response("");
-  EXPECT_EQ(amazon::braket::qdmi::parseMeasurementResults(empty.View()),
-            (std::vector<std::string>{"", ""}));
+  EXPECT_EQ(amazon::braket::qdmi::parseMeasurementResults(empty.View()).shots,
+            ",");
   for (const auto* assignment : {
            "bit[1] c;\nc[0] = measure q[3];\n",
            "bit[1] c;\nc[0] = measure q[bad];\n",
@@ -114,20 +131,23 @@ TEST(MeasurementResultParserTest, RestoresDeclaredClassicalOutputs) {
            "out [ 0 ] = measure data [ 5 ]; out[2]=measure data[1];",
        }) {
     SCOPED_TRACE(source);
-    EXPECT_EQ(
-        amazon::braket::qdmi::parseMeasurementResults(json.View(), source),
-        (std::vector<std::string>{"0001", "0100"}));
+    EXPECT_EQ(amazon::braket::qdmi::parseMeasurementResults(json.View(), source)
+                  .shots,
+              "0001,0100");
   }
   EXPECT_EQ(amazon::braket::qdmi::parseMeasurementResults(
                 json.View(), "OPENQASM 3; bit[3] c; c = \"101\";"
-                             "c[1] = measure $5; c[2] = measure $5;"),
-            (std::vector<std::string>{"111", "001"}));
+                             "c[1] = measure $5; c[2] = measure $5;")
+                .shots,
+            "111,001");
   EXPECT_EQ(amazon::braket::qdmi::parseMeasurementResults(
-                json.View(), "OPENQASM 3; bit[4] c; c = \"0000\"; x $5;"),
-            (std::vector<std::string>{"0000", "0000"}));
+                json.View(), "OPENQASM 3; bit[4] c; c = \"0000\"; x $5;")
+                .shots,
+            "0000,0000");
   EXPECT_EQ(amazon::braket::qdmi::parseMeasurementResults(
-                json.View(), "OPENQASM 3; x $5; measure $5; measure $1;"),
-            (std::vector<std::string>{"", ""}));
+                json.View(), "OPENQASM 3; x $5; measure $5; measure $1;")
+                .shots,
+            ",");
 }
 
 TEST(MeasurementResultParserTest, RejectsUnsupportedOrMalformedReadout) {
@@ -161,8 +181,8 @@ TEST(MeasurementResultParserTest, UsesMeasuredQubitOrderForOtherSourceForms) {
            "OPENQASM 3; bit[1] c; c[0] = measure $0; x $1;",
        }) {
     SCOPED_TRACE(source);
-    EXPECT_EQ(
-        amazon::braket::qdmi::parseMeasurementResults(json.View(), source),
-        (std::vector<std::string>{"01"}));
+    EXPECT_EQ(amazon::braket::qdmi::parseMeasurementResults(json.View(), source)
+                  .shots,
+              "01");
   }
 }

@@ -98,8 +98,8 @@ without automatic wrapping.
 
 For simulators without physical-qubit support, the same flat programs use dense
 virtual indices and measure all addressed qubits when required by device
-metadata. Result decoding uses the returned source, including each ProgramSet
-source document, so reopened tasks need no local submission state. See
+metadata. For ProgramSets, the device reuses the submitted OpenQASM when a
+result references a source file. Reopened tasks fetch the file from S3. See
 [Job results](#job-results) for output ordering. The device does not compile or
 route circuits.
 

@@ -124,8 +124,7 @@ protected:
     constexpr std::string_view arn =
         "arn:aws:braket:::device/quantum-simulator/amazon/sv1";
     ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_set_parameter(
-                  session,
-                  AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_DEVICEARN,
+                  session, QDMI_DEVICE_SESSION_PARAMETER_BACKEND,
                   arn.size() + 1, arn.data()),
               QDMI_SUCCESS);
     ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_init(session), QDMI_SUCCESS);
@@ -303,8 +302,7 @@ protected:
 
   void initializeDevice(const char* deviceArn) {
     ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_set_parameter(
-                  session,
-                  AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_DEVICEARN,
+                  session, QDMI_DEVICE_SESSION_PARAMETER_BACKEND,
                   strlen(deviceArn) + 1, deviceArn),
               QDMI_SUCCESS);
     if (AMAZON_BRAKET_QDMI_device_session_init(session) != QDMI_SUCCESS) {

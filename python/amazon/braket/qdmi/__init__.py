@@ -23,6 +23,8 @@ import sys
 from importlib.metadata import distribution
 from pathlib import Path
 
+from ._session import AMAZON_BRAKET_QDMI_DEVICE_ID, SessionOptions, job_parameters, open_device
+
 __all__ = [
     "AMAZON_BRAKET_QDMI_CATALOG_PATH",
     "AMAZON_BRAKET_QDMI_CMAKE_DIR",
@@ -30,9 +32,11 @@ __all__ = [
     "AMAZON_BRAKET_QDMI_INCLUDE_DIR",
     "AMAZON_BRAKET_QDMI_LIBRARY_PATH",
     "AMAZON_BRAKET_QDMI_PREFIX",
+    "SessionOptions",
+    "job_parameters",
+    "open_device",
 ]
 
-AMAZON_BRAKET_QDMI_DEVICE_ID = "amazon.braket.default"
 AMAZON_BRAKET_QDMI_PREFIX = "AMAZON_BRAKET"
 
 

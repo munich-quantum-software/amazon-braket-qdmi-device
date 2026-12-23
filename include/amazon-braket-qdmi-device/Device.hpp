@@ -70,6 +70,7 @@
 #include "amazon_braket_qdmi/device.h"
 
 #include "aws/braket/BraketClient.h"
+#include "aws/braket/BraketServiceClientModel.h"
 #include "aws/braket/model/DeviceType.h"
 #include "aws/core/auth/AWSCredentialsProvider.h"
 #include "aws/core/client/ClientConfiguration.h"
@@ -78,22 +79,25 @@
 #include "aws/s3/S3Client.h"
 #include "aws/sts/STSClient.h"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
-#include <condition_variable>
+#include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <fstream>
 #include <future>
 #include <limits>
-#include <map>
 #include <memory>
 #include <mutex>
 #include <new>
 #include <optional>
 #include <random>
+#include <shared_mutex>
 #include <stop_token>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -290,6 +294,7 @@ struct AMAZON_BRAKET_QDMI_Device_Session_impl_d {
 private:
   bool initialized_ = false;
 
+  int32_t requestTimeoutMs_ = 0;
   std::string region_;
   std::string deviceArn_;
   std::string reservationArn_; // Optional - session default reserved window
@@ -314,6 +319,9 @@ private:
       jobs_;
   mutable std::mutex jobsMutex_;
 
+  std::jthread pollTimer_;
+  auto pollPendingJobs(const std::stop_token& stop) -> void;
+
   // Keep one provider per session so refreshable credentials are shared by
   // every AWS client used for that session.
   std::shared_ptr<Aws::Auth::AWSCredentialsProvider> credentialsProvider_;
@@ -323,6 +331,7 @@ private:
   std::unique_ptr<Aws::Utils::Threading::Executor> submissionExecutor_;
   std::unique_ptr<Aws::Utils::Threading::Executor> resultExecutor_;
 
+  std::once_flag resultExecutorInit_;
   struct S3Destination {
     std::string bucket;
     std::string prefix;
@@ -398,7 +407,6 @@ private:
   bool submissionStarted_ = false; ///< Worker has committed to calling AWS
 
   QDMI_Program_Format format_ = QDMI_PROGRAM_FORMAT_QASM3;
-  std::vector<std::string> programs_;
   const bool requireProgramSet_ = amazon::braket::qdmi::detail::getEnvironment(
                                       "QDMI_STUDY_REQUIRE_PROGRAM_SET") == "1";
   bool programSet_ = false;
@@ -409,39 +417,46 @@ private:
   /// Optional per-job S3 override. Automatic destination resolution applies
   /// when this is empty.
   std::string jobS3Uri_;
+  // Access while holding jobMutex_.
+  [[nodiscard]] auto effectiveReservationArn() const -> const std::string&;
   std::string reservationArn_; // Optional - dedicate task to a reserved window
 
   std::shared_future<void> jobHandle_;
-  /// Serialize active prefetch with destruction; cancel queued work before it
-  /// accesses the job.
-  std::shared_ptr<std::mutex> prefetchMutex_;
+  /// Active workers share the lock. Destruction takes it exclusively.
+  std::shared_ptr<std::shared_mutex> prefetchMutex_;
   std::stop_source stopPrefetch_;
-  std::condition_variable_any prefetchChanged_;
+  mutable std::atomic<bool> pollAgain_{false};
   std::atomic<QDMI_STATUS> submissionError_{QDMI_SUCCESS};
-  struct ProgramResult {
-    std::map<std::string, size_t> counts;
-    std::string shots;
-    bool fetched = false;
+  struct Program {
+    std::string source;
+    std::mutex mutex;
+    Aws::Utils::Json::JsonView reference; ///< Points into resultManifest_
+    std::string adaptedSource;
+    std::optional<amazon::braket::qdmi::Measurements> measurements;
+    std::optional<amazon::braket::qdmi::Histogram> histogram;
   };
-  mutable std::vector<ProgramResult> results_;
+  mutable std::vector<Program> programs_;
   mutable std::vector<QDMI_Job_Status> programStatuses_;
   mutable std::optional<Aws::Utils::Json::JsonValue> resultManifest_;
   mutable std::string outputS3Bucket_;
   mutable std::string outputS3Directory_;
   mutable std::mutex jobMutex_;
-  mutable std::mutex statusMutex_;
+  mutable std::timed_mutex statusMutex_;
+  mutable Aws::Braket::Model::GetQuantumTaskOutcomeCallable pendingPoll_;
   mutable std::mutex resultsMutex_;
+  mutable bool prefetchStarted_ = false;
 
-  auto startPrefetch() noexcept -> void;
+  auto startPrefetch(
+      std::optional<size_t> programIndex = std::nullopt) const noexcept -> void;
   auto awaitSubmission() const -> QDMI_STATUS;
-  /// Fetch and parse S3 results without holding the job's lifecycle mutex.
-  auto fetchResults() const -> QDMI_STATUS;
-  auto fetchResultManifest() const -> QDMI_STATUS; ///< Requires resultsMutex_
-  auto fetchResultsInternal(size_t programIndex) const -> QDMI_STATUS;
+  /// Requires resultsMutex_.
+  auto fetchResultManifest() const -> QDMI_STATUS;
+  /// Requires the program mutex.
+  auto fetchMeasurements(size_t programIndex) const -> QDMI_STATUS;
   auto readResultJson(const std::string& relativePath,
                       Aws::Utils::Json::JsonValue& json,
                       bool* missingKey = nullptr) const -> QDMI_STATUS;
-  auto resolveResultJson(const Aws::Utils::Json::JsonView& value,
+  auto resolveResultJson(Aws::Utils::Json::JsonView& value,
                          Aws::Utils::Json::JsonValue& json,
                          const std::string& directory = {}) const
       -> QDMI_STATUS;
@@ -453,10 +468,15 @@ private:
                       QDMI_Job_Status* status,
                       std::optional<size_t>* queuePosition = nullptr) const
       -> QDMI_STATUS;
+  using WaitClock = amazon::braket::qdmi::detail::WaitClock;
+  static constexpr auto POLL_INTERVAL = std::chrono::milliseconds{160};
+  mutable WaitClock::time_point nextPoll_ = WaitClock::time_point::min();
   /// Poll the QuantumTask status. A non-null `queuePosition` requests the
   /// `QueueInfo` attribute and receives the position from the same response.
-  auto refreshStatus(QDMI_Job_Status* status,
-                     std::optional<size_t>* queuePosition) const -> QDMI_STATUS;
+  auto
+  refreshStatus(QDMI_Job_Status* status, std::optional<size_t>* queuePosition,
+                WaitClock::time_point deadline = WaitClock::time_point::max(),
+                bool prefetch = false) const -> QDMI_STATUS;
   auto
   wait(size_t timeout,
        const amazon::braket::qdmi::detail::JobWaitFunctions& functions) const
@@ -472,12 +492,14 @@ private:
       return submissionError_.load();
     }
 
-    const auto startTime = functions.now(functions.context);
+    auto start = functions.now(functions.context);
+    const auto deadline =
+        amazon::braket::qdmi::detail::waitDeadline(start, timeout);
     QDMI_Job_Status checkedStatus = QDMI_JOB_STATUS_CREATED;
 
     while (true) {
       const QDMI_STATUS result =
-          functions.checkStatus(functions.context, &checkedStatus);
+          functions.checkStatus(functions.context, &checkedStatus, deadline);
       if (result != QDMI_SUCCESS) {
         return result;
       }
@@ -488,12 +510,17 @@ private:
         return QDMI_SUCCESS;
       }
 
-      if (amazon::braket::qdmi::detail::waitTimedOut(
-              startTime, functions.now(functions.context), timeout)) {
+      const auto now = functions.now(functions.context);
+      if (now >= deadline) {
         return QDMI_ERROR_TIMEOUT;
       }
 
-      functions.sleepFor(functions.context, std::chrono::milliseconds{100});
+      // Count the request time toward the interval between poll starts.
+      const auto next = std::min(deadline, start + POLL_INTERVAL);
+      if (now < next) {
+        functions.sleepFor(functions.context, next - now);
+      }
+      start = std::max(now, next);
     }
   }
 

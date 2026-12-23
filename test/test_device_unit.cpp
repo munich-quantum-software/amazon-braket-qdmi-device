@@ -45,6 +45,8 @@
 #include "aws/braket/BraketErrors.h"
 #include "aws/braket/BraketServiceClientModel.h"
 #include "aws/braket/model/ActionMetadata.h"
+#include "aws/braket/model/Association.h"
+#include "aws/braket/model/AssociationType.h"
 #include "aws/braket/model/CancelQuantumTaskRequest.h"
 #include "aws/braket/model/CancelQuantumTaskResult.h"
 #include "aws/braket/model/CreateQuantumTaskRequest.h"
@@ -123,13 +125,15 @@ struct AMAZON_BRAKET_QDMI_Device_Job_TestAccess {
             job, QDMI_DEVICE_JOB_PROPERTY_ID, 0, nullptr, nullptr));
   }
 
+  static auto poll(AMAZON_BRAKET_QDMI_Device_Job job, QDMI_Job_Status* status)
+      -> QDMI_STATUS {
+    return job->refreshStatus(
+        status, nullptr, std::chrono::steady_clock::time_point::max(), true);
+  }
+
   static auto setStatus(AMAZON_BRAKET_QDMI_Device_Job job,
                         const QDMI_Job_Status status) -> void {
     job->status_.store(status);
-  }
-
-  static auto prefetchStarted(AMAZON_BRAKET_QDMI_Device_Job job) -> bool {
-    return job->prefetchMutex_ != nullptr;
   }
 
   static auto
@@ -218,6 +222,9 @@ public:
       -> Aws::Braket::Model::GetQuantumTaskOutcome override {
     const std::scoped_lock lock(taskMutex_);
     ++calls_;
+    if (pollGate.valid()) {
+      pollGate.wait_for(std::chrono::seconds{5});
+    }
     requestedArn_ = request.GetQuantumTaskArn();
     const auto& attributes = request.GetAdditionalAttributeNames();
     requestedQueueInfo_ =
@@ -340,6 +347,8 @@ public:
     const std::scoped_lock lock(createMutex_);
     return reservationArn_;
   }
+  std::shared_future<void> pollGate;
+
   auto blockCreate() -> void {
     const std::scoped_lock lock(createMutex_);
     blockCreate_ = true;
@@ -458,8 +467,9 @@ public:
     std::unique_lock lock(getMutex_);
     const auto call = ++getObjectCalls_;
     getChanged_.notify_all();
-    getChanged_.wait(
-        lock, [this, call] { return call > blockedGets_ || releaseGets_; });
+    getChanged_.wait(lock, [this, call] {
+      return call <= skipGets_ || call > blockedGets_ || releaseGets_;
+    });
     getObjectBucket_ = request.GetBucket();
     getObjectKey_ = request.GetKey();
     if (configuration_.getObjectError.has_value() &&
@@ -500,9 +510,10 @@ public:
     const std::scoped_lock lock(getMutex_);
     return getObjectKey_;
   }
-  auto blockGets(const size_t count) -> void {
+  auto blockGets(const size_t count, const size_t skip = 0) -> void {
     const std::scoped_lock lock(getMutex_);
-    blockedGets_ = count;
+    skipGets_ = skip;
+    blockedGets_ = skip + count;
   }
   auto releaseGets() -> void {
     const std::scoped_lock lock(getMutex_);
@@ -525,6 +536,7 @@ private:
   mutable size_t getObjectCalls_ = 0;
   mutable std::mutex getMutex_;
   mutable std::condition_variable getChanged_;
+  size_t skipGets_ = 0;
   size_t blockedGets_ = 0;
   bool releaseGets_ = false;
   mutable std::string getObjectBucket_;
@@ -691,6 +703,7 @@ struct WaitState {
   size_t checkCalls = 0;
   size_t nowCalls = 0;
   size_t sleepCalls = 0;
+  std::chrono::steady_clock::duration slept{};
 };
 
 auto makeWaitFunctions(WaitState& state)
@@ -698,7 +711,8 @@ auto makeWaitFunctions(WaitState& state)
   return {
       .context = &state,
       .checkStatus =
-          [](void* context, QDMI_Job_Status* status) {
+          [](void* context, QDMI_Job_Status* status,
+             amazon::braket::qdmi::detail::WaitClock::time_point) {
             auto* waitState = static_cast<WaitState*>(context);
             const auto statusIndex = waitState->checkCalls == 0U ? 0U : 1U;
             ++waitState->checkCalls;
@@ -715,7 +729,8 @@ auto makeWaitFunctions(WaitState& state)
                         : waitState->elapsed);
           },
       .sleepFor =
-          [](void* context, std::chrono::steady_clock::duration) {
+          [](void* context, std::chrono::steady_clock::duration duration) {
+            static_cast<WaitState*>(context)->slept = duration;
             auto* waitState = static_cast<WaitState*>(context);
             ++waitState->sleepCalls;
           },
@@ -724,14 +739,12 @@ auto makeWaitFunctions(WaitState& state)
 
 TEST(AmazonBraketQDMIWaitTimeoutTest, TimeoutUsesSecondsWithoutNarrowing) {
   using amazon::braket::qdmi::detail::WaitClock;
-  using amazon::braket::qdmi::detail::waitTimedOut;
+  using amazon::braket::qdmi::detail::waitDeadline;
 
-  constexpr WaitClock::time_point start{};
-  EXPECT_FALSE(waitTimedOut(start, start + std::chrono::milliseconds{999}, 1U));
-  EXPECT_TRUE(waitTimedOut(start, start + std::chrono::seconds{1}, 1U));
-  EXPECT_FALSE(waitTimedOut(start, start + std::chrono::seconds{1}, 0U));
-  EXPECT_FALSE(waitTimedOut(start, start + std::chrono::seconds{1},
-                            std::numeric_limits<size_t>::max()));
+  const auto start = WaitClock::now();
+  EXPECT_EQ(waitDeadline(start, 1U), start + std::chrono::seconds{1});
+  EXPECT_EQ(waitDeadline(start, 0U), WaitClock::time_point::max());
+  EXPECT_GT(waitDeadline(start, std::numeric_limits<size_t>::max()), start);
 }
 
 constexpr const char* BELL_STATE_PROGRAM = "OPENQASM 3.0;\n"
@@ -772,16 +785,12 @@ auto submitAndAwaitAcceptance(AMAZON_BRAKET_QDMI_Device_Job job) -> int {
              : result;
 }
 
-static_assert(AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_DEVICEARN ==
-              QDMI_DEVICE_SESSION_PARAMETER_BASEURL);
 static_assert(AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_REGION ==
               QDMI_DEVICE_SESSION_PARAMETER_CUSTOM2);
 static_assert(AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_RESERVATION_ARN ==
               QDMI_DEVICE_SESSION_PARAMETER_CUSTOM3);
 static_assert(AMAZON_BRAKET_QDMI_DEVICE_JOB_PARAMETER_OUTPUTS3URI ==
               QDMI_DEVICE_JOB_PARAMETER_CUSTOM1);
-static_assert(AMAZON_BRAKET_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ARN ==
-              QDMI_DEVICE_JOB_PARAMETER_CUSTOM3);
 static_assert(AMAZON_BRAKET_QDMI_DEVICE_JOB_PROPERTY_OUTPUTS3URI ==
               QDMI_DEVICE_JOB_PROPERTY_CUSTOM1);
 
@@ -1107,7 +1116,7 @@ TEST_F(AmazonBraketQDMIOfflineTest, DeviceConformance) {
   constexpr std::string_view deviceArn =
       "arn:aws:braket:us-east-1::device/qpu/iqm/Garnet";
   ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_set_parameter(
-                session, AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_DEVICEARN,
+                session, QDMI_DEVICE_SESSION_PARAMETER_BACKEND,
                 deviceArn.size() + 1, deviceArn.data()),
             QDMI_SUCCESS);
   ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_init(session), QDMI_SUCCESS);
@@ -1122,8 +1131,9 @@ TEST_F(AmazonBraketQDMIOfflineTest, DeviceConformance) {
   AMAZON_BRAKET_QDMI_Device_Session_TestAccess::setClient(
       session, std::make_unique<StubGetDeviceClient>(std::move(result)));
 
-  qdmi::conformance::check_device(session, QDMI_PROGRAM_FORMAT_QASM2,
-                                  IDLE_QUBIT);
+  qdmi::conformance::check_device(
+      session, QDMI_PROGRAM_FORMAT_QASM2, IDLE_QUBIT, {},
+      "arn:aws:braket:us-east-1:123456789012:reservation/fixture");
 }
 
 TEST_F(AmazonBraketQDMIOfflineTest, SessionInitUsesEnvironmentFallbacks) {
@@ -1157,8 +1167,7 @@ protected:
     const char* deviceArn =
         "arn:aws:braket:::device/quantum-simulator/amazon/sv1";
     ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_set_parameter(
-                  session,
-                  AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_DEVICEARN,
+                  session, QDMI_DEVICE_SESSION_PARAMETER_BACKEND,
                   strlen(deviceArn) + 1, deviceArn),
               QDMI_SUCCESS);
 
@@ -1196,10 +1205,22 @@ TEST_F(AmazonBraketQDMIOfflineTest,
   const char* deviceArn =
       "arn:aws:braket:us-east-1::device/qpu/test/FakeDevice";
   ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_set_parameter(
-                session, AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_DEVICEARN,
+                session, QDMI_DEVICE_SESSION_PARAMETER_BACKEND,
                 strlen(deviceArn) + 1, deviceArn),
             QDMI_SUCCESS);
   EXPECT_EQ(AMAZON_BRAKET_QDMI_device_session_init(session), QDMI_SUCCESS);
+}
+
+TEST_F(AmazonBraketQDMIOfflineTest, RequestTimeoutUsesPositiveMilliseconds) {
+  const auto set = [this](const uint64_t value,
+                          const size_t size = sizeof(uint64_t)) {
+    return AMAZON_BRAKET_QDMI_device_session_set_parameter(
+        session, QDMI_DEVICE_SESSION_PARAMETER_REQUESTTIMEOUT, size, &value);
+  };
+  EXPECT_EQ(set(0), QDMI_ERROR_INVALIDARGUMENT);
+  EXPECT_EQ(set(2'147'483'648ULL), QDMI_ERROR_INVALIDARGUMENT);
+  EXPECT_EQ(set(250, 1), QDMI_ERROR_INVALIDARGUMENT);
+  EXPECT_EQ(set(250), QDMI_SUCCESS);
 }
 
 TEST_F(AmazonBraketQDMIOfflineTest, RejectsUnsupportedSessionParameters) {
@@ -1250,7 +1271,7 @@ TEST_F(AmazonBraketQDMIOfflineTest, SessionParameterChecksPointerAndSize) {
 TEST_F(AmazonBraketQDMIOfflineTest,
        SessionSetParameterRejectsMalformedStrings) {
   constexpr std::array<QDMI_Device_Session_Parameter, 3> parameters{
-      AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_DEVICEARN,
+      QDMI_DEVICE_SESSION_PARAMETER_BACKEND,
       AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_REGION,
       AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_RESERVATION_ARN,
   };
@@ -1354,7 +1375,7 @@ TEST_F(AmazonBraketQDMILocalJobTest, SessionConfigurationIsImmutableAfterInit) {
   constexpr std::string_view deviceArn =
       "arn:aws:braket:::device/quantum-simulator/amazon/sv1";
   EXPECT_EQ(AMAZON_BRAKET_QDMI_device_session_set_parameter(
-                session, AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_DEVICEARN,
+                session, QDMI_DEVICE_SESSION_PARAMETER_BACKEND,
                 deviceArn.size() + 1, deviceArn.data()),
             QDMI_ERROR_BADSTATE);
   constexpr std::string_view reservationArn =
@@ -1372,7 +1393,8 @@ TEST_F(AmazonBraketQDMILocalJobTest, ReportsSupportedSessionParameters) {
   ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_alloc(&uninitializedSession),
             QDMI_SUCCESS);
   for (const auto parameter : {
-           AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_DEVICEARN,
+           QDMI_DEVICE_SESSION_PARAMETER_BACKEND,
+           QDMI_DEVICE_SESSION_PARAMETER_REQUESTTIMEOUT,
            AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_REGION,
            AMAZON_BRAKET_QDMI_DEVICE_SESSION_PARAMETER_RESERVATION_ARN,
        }) {
@@ -1381,7 +1403,7 @@ TEST_F(AmazonBraketQDMILocalJobTest, ReportsSupportedSessionParameters) {
               QDMI_SUCCESS);
   }
   EXPECT_EQ(AMAZON_BRAKET_QDMI_device_session_set_parameter(
-                uninitializedSession, QDMI_DEVICE_SESSION_PARAMETER_AUTHFILE, 0,
+                uninitializedSession, QDMI_DEVICE_SESSION_PARAMETER_BASEURL, 0,
                 nullptr),
             QDMI_ERROR_NOTSUPPORTED);
   AMAZON_BRAKET_QDMI_device_session_free(uninitializedSession);
@@ -1422,6 +1444,13 @@ TEST_F(AmazonBraketQDMILocalJobTest, JobRetrieveExistingQuantumTask) {
       .WithShots(42)
       .WithOutputS3Bucket("results")
       .WithOutputS3Directory("tasks/task-id");
+  constexpr std::string_view reservationArn =
+      "arn:aws:braket:us-east-1:123456789012:reservation/reservation-id";
+  task.AddAssociations(
+      Aws::Braket::Model::Association{}
+          .WithType(
+              Aws::Braket::Model::AssociationType::RESERVATION_TIME_WINDOW_ARN)
+          .WithArn(reservationArn.data()));
   auto client = std::make_unique<StubBraketClient>(std::move(task));
   const auto* clientPtr = client.get();
   AMAZON_BRAKET_QDMI_Device_Session_TestAccess::setClient(session,
@@ -1444,6 +1473,15 @@ TEST_F(AmazonBraketQDMILocalJobTest, JobRetrieveExistingQuantumTask) {
                 job, QDMI_DEVICE_JOB_PROPERTY_ID, idSize, id.data(), nullptr),
             QDMI_SUCCESS);
   EXPECT_EQ(id, taskArn);
+
+  std::array<char, reservationArn.size() + 1> reservation{};
+  ASSERT_EQ(AMAZON_BRAKET_QDMI_device_job_query_property(
+                job, QDMI_DEVICE_JOB_PROPERTY_RESERVATIONID, reservation.size(),
+                reservation.data(), nullptr),
+            QDMI_SUCCESS);
+  EXPECT_EQ(std::string_view(reservation.data(), reservationArn.size()),
+            reservationArn);
+  EXPECT_EQ(reservation.back(), '\0');
 
   size_t shots = 0;
   EXPECT_EQ(AMAZON_BRAKET_QDMI_device_job_query_property(
@@ -1542,6 +1580,7 @@ TEST_F(AmazonBraketQDMILocalJobTest, JobRetrieveMapsRemoteTaskStatuses) {
 
 TEST_F(AmazonBraketQDMILocalJobTest, JobRetrieveMapsAwsErrors) {
   const std::array errorMappings{
+      std::pair{Aws::Braket::BraketErrors::REQUEST_TIMEOUT, QDMI_ERROR_TIMEOUT},
       std::pair{Aws::Braket::BraketErrors::RESOURCE_NOT_FOUND,
                 QDMI_ERROR_NOTFOUND},
       std::pair{Aws::Braket::BraketErrors::VALIDATION,
@@ -1679,7 +1718,7 @@ TEST_F(AmazonBraketQDMILocalJobTest,
   for (const auto parameter : {
            QDMI_DEVICE_JOB_PARAMETER_SHOTSNUM,
            AMAZON_BRAKET_QDMI_DEVICE_JOB_PARAMETER_OUTPUTS3URI,
-           AMAZON_BRAKET_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ARN,
+           QDMI_DEVICE_JOB_PARAMETER_RESERVATIONID,
        }) {
     EXPECT_EQ(AMAZON_BRAKET_QDMI_device_job_set_parameter(freshJob, parameter,
                                                           0, nullptr),
@@ -1725,7 +1764,7 @@ TEST_F(AmazonBraketQDMILocalJobTest, JobParameterChecksPointerAndSize) {
       QDMI_SUCCESS);
   constexpr std::array<QDMI_Device_Job_Parameter, 2> parameters{
       AMAZON_BRAKET_QDMI_DEVICE_JOB_PARAMETER_OUTPUTS3URI,
-      AMAZON_BRAKET_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ARN,
+      QDMI_DEVICE_JOB_PARAMETER_RESERVATIONID,
   };
   constexpr char value = 'x';
   for (const auto parameter : parameters) {
@@ -1748,7 +1787,7 @@ TEST_F(AmazonBraketQDMILocalJobTest, JobSetParameterRejectsEmbeddedNullBytes) {
   constexpr std::array value{'x', '\0', 'y', '\0'};
   for (const auto parameter : {
            AMAZON_BRAKET_QDMI_DEVICE_JOB_PARAMETER_OUTPUTS3URI,
-           AMAZON_BRAKET_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ARN,
+           QDMI_DEVICE_JOB_PARAMETER_RESERVATIONID,
        }) {
     SCOPED_TRACE(static_cast<int>(parameter));
     EXPECT_EQ(AMAZON_BRAKET_QDMI_device_job_set_parameter(
@@ -1783,8 +1822,7 @@ TEST_F(AmazonBraketQDMILocalJobTest,
       QDMI_SUCCESS);
   const std::array<char, 7> notTerminated = {'a', 'r', 'n', ':', 'a', 'w', 's'};
   EXPECT_EQ(AMAZON_BRAKET_QDMI_device_job_set_parameter(
-                freshJob,
-                AMAZON_BRAKET_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ARN,
+                freshJob, QDMI_DEVICE_JOB_PARAMETER_RESERVATIONID,
                 notTerminated.size(), notTerminated.data()),
             QDMI_ERROR_INVALIDARGUMENT);
   AMAZON_BRAKET_QDMI_device_job_free(freshJob);
@@ -2000,6 +2038,58 @@ TEST_F(AmazonBraketQDMILocalJobTest, FreshJobRejectsSubmitAndWait) {
   AMAZON_BRAKET_QDMI_device_job_free(freshJob);
 }
 
+TEST_F(AmazonBraketQDMILocalJobTest,
+       PrefetchReusesRecentStatusButCheckRefreshes) {
+  Aws::Braket::Model::GetQuantumTaskResult task;
+  task.WithDeviceArn("arn:aws:braket:::device/quantum-simulator/amazon/sv1")
+      .WithStatus(Aws::Braket::Model::QuantumTaskStatus::RUNNING);
+  auto client = std::make_unique<StubBraketClient>(task);
+  const auto* stub = client.get();
+  AMAZON_BRAKET_QDMI_Device_Session_TestAccess::setClient(session,
+                                                          std::move(client));
+  AMAZON_BRAKET_QDMI_Device_Job job = nullptr;
+  ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_retrieve_device_job_by_id(
+                session, "task", &job),
+            QDMI_SUCCESS);
+  QDMI_Job_Status status = QDMI_JOB_STATUS_CREATED;
+  ASSERT_EQ(AMAZON_BRAKET_QDMI_device_job_check(job, &status), QDMI_SUCCESS);
+  const auto calls = stub->calls();
+  status = QDMI_JOB_STATUS_CREATED;
+  EXPECT_EQ(AMAZON_BRAKET_QDMI_Device_Job_TestAccess::poll(job, &status),
+            QDMI_SUCCESS);
+  EXPECT_EQ(status, QDMI_JOB_STATUS_RUNNING);
+  EXPECT_EQ(stub->calls(), calls);
+  EXPECT_EQ(AMAZON_BRAKET_QDMI_device_job_check(job, &status), QDMI_SUCCESS);
+  EXPECT_EQ(stub->calls(), calls + 1);
+  AMAZON_BRAKET_QDMI_device_job_free(job);
+}
+
+TEST_F(AmazonBraketQDMILocalJobTest, WaitCanResumeAnOutstandingPoll) {
+  Aws::Braket::Model::GetQuantumTaskResult task;
+  task.WithDeviceArn("arn:aws:braket:::device/quantum-simulator/amazon/sv1")
+      .WithStatus(Aws::Braket::Model::QuantumTaskStatus::RUNNING);
+  AMAZON_BRAKET_QDMI_Device_Session_TestAccess::setClient(
+      session, std::make_unique<StubBraketClient>(task));
+  AMAZON_BRAKET_QDMI_Device_Job job = nullptr;
+  ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_retrieve_device_job_by_id(
+                session, "task", &job),
+            QDMI_SUCCESS);
+
+  task.SetStatus(Aws::Braket::Model::QuantumTaskStatus::COMPLETED);
+  auto client = std::make_unique<StubBraketClient>(task);
+  const auto* stub = client.get();
+  std::promise<void> release;
+  client->pollGate = release.get_future().share();
+  AMAZON_BRAKET_QDMI_Device_Session_TestAccess::setClient(session,
+                                                          std::move(client));
+
+  EXPECT_EQ(AMAZON_BRAKET_QDMI_device_job_wait(job, 1), QDMI_ERROR_TIMEOUT);
+  release.set_value();
+  EXPECT_EQ(AMAZON_BRAKET_QDMI_device_job_wait(job, 1), QDMI_SUCCESS);
+  EXPECT_EQ(stub->calls(), 1U);
+  AMAZON_BRAKET_QDMI_device_job_free(job);
+}
+
 TEST_F(AmazonBraketQDMILocalJobTest, JobWaitTimesOutDeterministically) {
   AMAZON_BRAKET_QDMI_Device_Job freshJob = nullptr;
   ASSERT_EQ(
@@ -2026,6 +2116,7 @@ TEST_F(AmazonBraketQDMILocalJobTest, JobWaitCompletesAfterPolling) {
       QDMI_SUCCESS);
 
   WaitState state;
+  state.elapsed = std::chrono::milliseconds{100};
   state.checkedStatuses[1] = QDMI_JOB_STATUS_DONE;
   const auto functions = makeWaitFunctions(state);
 
@@ -2035,6 +2126,7 @@ TEST_F(AmazonBraketQDMILocalJobTest, JobWaitCompletesAfterPolling) {
   EXPECT_EQ(state.checkCalls, 2U);
   EXPECT_EQ(state.nowCalls, 2U);
   EXPECT_EQ(state.sleepCalls, 1U);
+  EXPECT_EQ(state.slept, std::chrono::milliseconds{60});
   AMAZON_BRAKET_QDMI_device_job_free(freshJob);
 }
 
@@ -2117,10 +2209,28 @@ TEST_F(AmazonBraketQDMILocalJobTest, JobReservationIsAttachedToQuantumTask) {
                 job, AMAZON_BRAKET_QDMI_DEVICE_JOB_PARAMETER_OUTPUTS3URI,
                 s3Uri.size() + 1, s3Uri.data()),
             QDMI_SUCCESS);
+  EXPECT_EQ(
+      AMAZON_BRAKET_QDMI_device_job_query_property(
+          job, QDMI_DEVICE_JOB_PROPERTY_RESERVATIONID, 0, nullptr, nullptr),
+      QDMI_ERROR_BADSTATE);
   ASSERT_EQ(AMAZON_BRAKET_QDMI_device_job_set_parameter(
-                job, AMAZON_BRAKET_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ARN,
+                job, QDMI_DEVICE_JOB_PARAMETER_RESERVATIONID,
                 reservationArn.size() + 1, reservationArn.data()),
             QDMI_SUCCESS);
+  constexpr auto reservationProperty = QDMI_DEVICE_JOB_PROPERTY_RESERVATIONID;
+  std::array<char, reservationArn.size() + 1> readback{};
+  EXPECT_EQ(
+      AMAZON_BRAKET_QDMI_device_job_query_property(
+          job, reservationProperty, readback.size(), readback.data(), nullptr),
+      QDMI_SUCCESS);
+  EXPECT_EQ(std::string_view(readback.data(), reservationArn.size()),
+            reservationArn);
+  EXPECT_EQ(readback.back(), '\0');
+  constexpr std::string_view malformed = "not-a-reservation-arn";
+  EXPECT_EQ(AMAZON_BRAKET_QDMI_device_job_set_parameter(
+                job, QDMI_DEVICE_JOB_PARAMETER_RESERVATIONID,
+                malformed.size() + 1, malformed.data()),
+            QDMI_ERROR_INVALIDARGUMENT);
   EXPECT_EQ(submitAndAwaitAcceptance(job), QDMI_SUCCESS);
   EXPECT_EQ(braket->reservationArn(), reservationArn);
   AMAZON_BRAKET_QDMI_device_job_free(job);
@@ -4233,8 +4343,9 @@ TEST_F(AmazonBraketQDMINativeJobTest, AcceptsBraketSdkPrograms) {
             ? R"({"measuredQubits":[2,1],"measurements":[[1,0]]})"
             : R"({"measuredQubits":[0,1],"measurements":[[1,0]]})");
     EXPECT_EQ(
-        amazon::braket::qdmi::parseMeasurementResults(result.View(), submitted),
-        (std::vector<std::string>{source == qasm2 ? "01" : "10"}));
+        amazon::braket::qdmi::parseMeasurementResults(result.View(), submitted)
+            .shots,
+        source == qasm2 ? "01" : "10");
     AMAZON_BRAKET_QDMI_device_job_free(job);
   }
 }
@@ -4766,7 +4877,6 @@ TEST_F(AmazonBraketQDMILocalJobTest, StudyPollsSingletonProgramSetOnDemand) {
                 sizeof(uri), uri),
             QDMI_SUCCESS);
   ASSERT_EQ(submitAndAwaitAcceptance(job), QDMI_SUCCESS);
-  EXPECT_FALSE(AMAZON_BRAKET_QDMI_Device_Job_TestAccess::prefetchStarted(job));
   EXPECT_EQ(observed->shots(), 2);
   const Aws::Utils::Json::JsonValue action(observed->action());
   EXPECT_EQ(action.View().GetObject("braketSchemaHeader").GetString("name"),
@@ -4890,9 +5000,16 @@ TEST_F(AmazonBraketQDMILocalJobTest, ProgramSetsUseOneTaskAndOrderedResults) {
                                                           std::move(client));
   auto s3 = std::make_unique<StubS3Client>(StubS3Client::Configuration{
       .resultJson =
-          R"({"taskMetadata":{"programMetadata":[{"executables":[{}]},{"executables":[{}]}]},"programResults":[{"source":{"source":"OPENQASM 3;\nqubit[2] q;\nbit[1] c;\nc[0] = measure q[1];\nmeasure q[0];\n"},"executableResults":[{"inputsIndex":0,"measuredQubits":[1,0],"measurements":[[1,0]]}]},{"executableResults":[{"inputsIndex":0,"measuredQubits":[0,1],"measurements":[[1,0]]}]}]})",
+          R"({"taskMetadata":{"programMetadata":[{"executables":[{}]},{"executables":[{}]},{"executables":[{}]}]},"programResults":["first.json",{"source":"source.json","executableResults":["second.json"]},{"source":"third.json","executableResults":[{"inputsIndex":0,"measuredQubits":[0],"measurements":[[1]]}]}]})",
   });
-  const auto* observedS3 = s3.get();
+  s3->setResult(
+      "tasks/set/first.json",
+      R"({"source":{"source":"OPENQASM 3;\nqubit[2] q;\nbit[1] c;\nc[0] = measure q[1];\nmeasure q[0];\n"},"executableResults":[{"inputsIndex":0,"measuredQubits":[1,0],"measurements":[[1,0]]}]})");
+  s3->setResult(
+      "tasks/set/second.json",
+      R"({"inputsIndex":0,"measuredQubits":[1,0],"measurements":[[1,0]]})");
+  s3->blockGets(2, 1);
+  auto* observedS3 = s3.get();
   AMAZON_BRAKET_QDMI_Device_Session_TestAccess::setS3Client(session,
                                                             std::move(s3));
   auto* const job = createConfiguredJob(session);
@@ -4904,13 +5021,19 @@ TEST_F(AmazonBraketQDMILocalJobTest, ProgramSetsUseOneTaskAndOrderedResults) {
             QDMI_SUCCESS);
   const QDMI_Program_Format format = QDMI_PROGRAM_FORMAT_QASM3;
   std::string firstProgram = BELL_STATE_PROGRAM;
-  constexpr auto* secondProgram =
-      "OPENQASM 3.0; qubit[2] q; bit[2] c; x q[0]; c = measure q;";
-  const std::array<const void*, 2> programs{
+  constexpr auto* secondProgram = "OPENQASM 3.0; qubit[2] q; bit[2] c; x q[1]; "
+                                  "c[0] = measure q[1]; c[1] = measure q[0];";
+  constexpr auto* thirdProgram = "OPENQASM 3; bit[2] c; c[1] = measure $3;";
+  const std::array<const void*, 3> programs{
       firstProgram.c_str(),
       secondProgram,
+      thirdProgram,
   };
-  const std::array sizes{firstProgram.size() + 1, strlen(secondProgram) + 1};
+  const std::array sizes{
+      firstProgram.size() + 1,
+      strlen(secondProgram) + 1,
+      strlen(thirdProgram) + 1,
+  };
   ASSERT_EQ(AMAZON_BRAKET_QDMI_device_job_set_programs(
                 job, format, programs.size(), sizes.data(), programs.data()),
             QDMI_SUCCESS);
@@ -4926,23 +5049,27 @@ TEST_F(AmazonBraketQDMILocalJobTest, ProgramSetsUseOneTaskAndOrderedResults) {
             QDMI_SUCCESS);
   EXPECT_STREQ(payload.data(), secondProgram);
   EXPECT_EQ(
-      AMAZON_BRAKET_QDMI_device_job_get_program(job, 2, 0, nullptr, nullptr),
+      AMAZON_BRAKET_QDMI_device_job_get_program(job, 3, 0, nullptr, nullptr),
       QDMI_ERROR_OUTOFRANGE);
   const auto* uri = "s3://results/tasks";
   ASSERT_EQ(AMAZON_BRAKET_QDMI_device_job_set_parameter(
                 job, AMAZON_BRAKET_QDMI_DEVICE_JOB_PARAMETER_OUTPUTS3URI,
                 strlen(uri) + 1, uri),
             QDMI_SUCCESS);
-  ASSERT_EQ(submitAndAwaitAcceptance(job), QDMI_SUCCESS);
+  const auto submitted = submitAndAwaitAcceptance(job);
+  const bool overlapped = observedS3->waitForGets(3);
+  observedS3->releaseGets();
+  ASSERT_EQ(submitted, QDMI_SUCCESS);
+  EXPECT_TRUE(overlapped);
   ASSERT_EQ(AMAZON_BRAKET_QDMI_device_job_wait(job, 1), QDMI_SUCCESS);
   EXPECT_EQ(observed->createCalls(), 1U);
-  EXPECT_EQ(observed->shots(), 2);
+  EXPECT_EQ(observed->shots(), 3);
   const Aws::Utils::Json::JsonValue action(observed->action());
   ASSERT_TRUE(action.WasParseSuccessful());
   EXPECT_EQ(action.View().GetObject("braketSchemaHeader").GetString("name"),
             "braket.ir.openqasm.program_set");
   const auto payloads = action.View().GetArray("programs");
-  ASSERT_EQ(payloads.GetLength(), 2U);
+  ASSERT_EQ(payloads.GetLength(), 3U);
   EXPECT_EQ(payloads[0].GetString("source"), BELL_STATE_PROGRAM);
   EXPECT_EQ(payloads[1].GetString("source"), secondProgram);
   std::ifstream input(wirePath);
@@ -4951,9 +5078,10 @@ TEST_F(AmazonBraketQDMILocalJobTest, ProgramSetsUseOneTaskAndOrderedResults) {
   const Aws::Utils::Json::JsonValue captured(line.c_str());
   ASSERT_TRUE(captured.WasParseSuccessful());
   const auto sources = captured.View().AsArray();
-  ASSERT_EQ(sources.GetLength(), 2U);
-  EXPECT_EQ(sources[0].AsString(), payloads[0].GetString("source"));
-  EXPECT_EQ(sources[1].AsString(), payloads[1].GetString("source"));
+  ASSERT_EQ(sources.GetLength(), 3U);
+  for (size_t i = 0; i < sources.GetLength(); ++i) {
+    EXPECT_EQ(sources[i].AsString(), payloads[i].GetString("source"));
+  }
   EXPECT_FALSE(std::getline(input, line));
   input.close();
   std::remove(wirePath.c_str());
@@ -4973,25 +5101,22 @@ TEST_F(AmazonBraketQDMILocalJobTest, ProgramSetsUseOneTaskAndOrderedResults) {
   std::remove(capabilitiesPath.c_str());
   EXPECT_EQ(payloads[1].GetObject("braketSchemaHeader").GetString("name"),
             "braket.ir.openqasm.program");
-  std::array<QDMI_Job_Status, 2> statuses{};
-  for (size_t i = 0; i < statuses.size(); ++i) {
+  EXPECT_EQ(payloads[2].GetString("source"),
+            "OPENQASM 3;\nqubit[1] q;\nbit[2] c;\nc[1] = measure q[0];\n");
+  constexpr std::array expected{"1", "01", "10"};
+  for (size_t i = 0; i < expected.size(); ++i) {
+    QDMI_Job_Status status = QDMI_JOB_STATUS_CREATED;
+    ASSERT_EQ(AMAZON_BRAKET_QDMI_device_job_get_program_status(job, i, &status),
+              QDMI_SUCCESS);
+    EXPECT_EQ(status, QDMI_JOB_STATUS_DONE);
+    std::array<char, 3> shots{};
     ASSERT_EQ(
-        AMAZON_BRAKET_QDMI_device_job_get_program_status(job, i, &statuses[i]),
+        AMAZON_BRAKET_QDMI_device_job_get_results(
+            job, i, QDMI_JOB_RESULT_SHOTS, shots.size(), shots.data(), nullptr),
         QDMI_SUCCESS);
+    EXPECT_STREQ(shots.data(), expected[i]);
   }
-  EXPECT_EQ(statuses, (std::array{QDMI_JOB_STATUS_DONE, QDMI_JOB_STATUS_DONE}));
-  std::array<char, 3> shots{};
-  ASSERT_EQ(
-      AMAZON_BRAKET_QDMI_device_job_get_results(
-          job, 0, QDMI_JOB_RESULT_SHOTS, shots.size(), shots.data(), nullptr),
-      QDMI_SUCCESS);
-  EXPECT_STREQ(shots.data(), "1");
-  ASSERT_EQ(
-      AMAZON_BRAKET_QDMI_device_job_get_results(
-          job, 1, QDMI_JOB_RESULT_SHOTS, shots.size(), shots.data(), nullptr),
-      QDMI_SUCCESS);
-  EXPECT_STREQ(shots.data(), "01");
-  EXPECT_EQ(observedS3->getObjectCalls(), 1U);
+  EXPECT_EQ(observedS3->getObjectCalls(), 3U);
   size_t unsupportedSize = 99;
   EXPECT_EQ(AMAZON_BRAKET_QDMI_device_job_get_results(
                 job, 0, QDMI_JOB_RESULT_STATEVECTOR_DENSE, 0, nullptr,
@@ -4999,7 +5124,7 @@ TEST_F(AmazonBraketQDMILocalJobTest, ProgramSetsUseOneTaskAndOrderedResults) {
             QDMI_ERROR_NOTSUPPORTED);
   EXPECT_EQ(unsupportedSize, 0U);
   EXPECT_EQ(AMAZON_BRAKET_QDMI_device_job_get_results(
-                job, 2, QDMI_JOB_RESULT_SHOTS, 0, nullptr, nullptr),
+                job, 3, QDMI_JOB_RESULT_SHOTS, 0, nullptr, nullptr),
             QDMI_ERROR_OUTOFRANGE);
 }
 
@@ -5050,8 +5175,11 @@ TEST_F(AmazonBraketQDMILocalJobTest, ProgramSetProbesAndReplacementAreAtomic) {
                 job, format, validPrograms.size(), validSizes.data(),
                 validPrograms.data()),
             QDMI_SUCCESS);
-  ASSERT_EQ(AMAZON_BRAKET_QDMI_device_job_cancel(job), QDMI_SUCCESS);
   std::array<QDMI_Job_Status, 2> statuses{};
+  EXPECT_EQ(
+      AMAZON_BRAKET_QDMI_device_job_get_program_status(job, 1, &statuses[1]),
+      QDMI_ERROR_BADSTATE);
+  ASSERT_EQ(AMAZON_BRAKET_QDMI_device_job_cancel(job), QDMI_SUCCESS);
   for (size_t i = 0; i < statuses.size(); ++i) {
     ASSERT_EQ(
         AMAZON_BRAKET_QDMI_device_job_get_program_status(job, i, &statuses[i]),
@@ -5340,6 +5468,56 @@ TEST_F(AmazonBraketQDMILocalJobTest,
   }
 }
 
+TEST_F(AmazonBraketQDMILocalJobTest,
+       RetrievedProgramSetPrefetchesOnFirstResult) {
+  Aws::Braket::Model::GetQuantumTaskResult task;
+  task.WithDeviceArn("arn:aws:braket:::device/quantum-simulator/amazon/sv1")
+      .WithStatus(Aws::Braket::Model::QuantumTaskStatus::COMPLETED)
+      .WithShots(4)
+      .WithOutputS3Bucket("results")
+      .WithOutputS3Directory("set")
+      .WithActionMetadata(Aws::Braket::Model::ActionMetadata{}
+                              .WithActionType("braket.ir.openqasm.program_set")
+                              .WithProgramCount(4)
+                              .WithExecutableCount(4));
+  AMAZON_BRAKET_QDMI_Device_Session_TestAccess::setClient(
+      session, std::make_unique<StubBraketClient>(task));
+  auto client = std::make_unique<StubS3Client>(StubS3Client::Configuration{
+      .resultJson =
+          R"({"executableResults":[{"inputsIndex":0,"measuredQubits":[0],"measurements":[[1]]}]})",
+  });
+  client->setResult(
+      "set/results.json",
+      R"({"taskMetadata":{"programMetadata":[{"executables":[{}]},{"executables":[{}]},{"executables":[{}]},{"executables":[{}]}]},"programResults":["a","b","c","d"]})");
+  auto* s3 = client.get();
+  AMAZON_BRAKET_QDMI_Device_Session_TestAccess::setS3Client(session,
+                                                            std::move(client));
+  AMAZON_BRAKET_QDMI_Device_Job job = nullptr;
+  ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_retrieve_device_job_by_id(
+                session, "task", &job),
+            QDMI_SUCCESS);
+  const auto read = [job](const size_t index) {
+    return AMAZON_BRAKET_QDMI_device_job_get_results(
+        job, index, QDMI_JOB_RESULT_SHOTS, 0, nullptr, nullptr);
+  };
+  QDMI_Job_Status status = QDMI_JOB_STATUS_CREATED;
+  ASSERT_EQ(AMAZON_BRAKET_QDMI_device_job_get_program_status(job, 0, &status),
+            QDMI_SUCCESS);
+  EXPECT_EQ(status, QDMI_JOB_STATUS_DONE);
+  EXPECT_EQ(s3->getObjectCalls(), 1U);
+  s3->blockGets(4, 1);
+  auto first = std::async(std::launch::async, read, 0);
+  const bool overlapped = s3->waitForGets(5);
+  s3->releaseGets();
+  EXPECT_TRUE(overlapped);
+  EXPECT_EQ(first.get(), QDMI_SUCCESS);
+  for (size_t i = 0; i < 4; ++i) {
+    EXPECT_EQ(read(i), QDMI_SUCCESS);
+  }
+  AMAZON_BRAKET_QDMI_device_job_free(job);
+  EXPECT_EQ(s3->getObjectCalls(), 5U);
+}
+
 TEST_F(AmazonBraketQDMILocalJobTest, ProgramSetMetadataErrorsRemainErrors) {
   Aws::Braket::Model::GetQuantumTaskResult task;
   task.WithDeviceArn("arn:aws:braket:::device/quantum-simulator/amazon/sv1")
@@ -5381,6 +5559,22 @@ TEST_F(AmazonBraketQDMILocalJobTest, ProgramSetMetadataErrorsRemainErrors) {
       QDMI_ERROR_FATAL);
   EXPECT_EQ(statuses,
             (std::array{QDMI_JOB_STATUS_RUNNING, QDMI_JOB_STATUS_RUNNING}));
+  AMAZON_BRAKET_QDMI_device_job_free(job);
+
+  AMAZON_BRAKET_QDMI_Device_Session_TestAccess::setS3Client(
+      session,
+      std::make_unique<StubS3Client>(StubS3Client::Configuration{
+          .resultJson =
+              R"({"taskMetadata":{"programMetadata":[{"executables":[{}]},{"executables":[{}]}]},"programResults":[{"executableResults":[{"inputsIndex":0.5,"measuredQubits":[0],"measurements":[[1]]}]},{}]})",
+      }));
+  ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_retrieve_device_job_by_id(
+                session, "malformed-task", &job),
+            QDMI_SUCCESS);
+  EXPECT_EQ(AMAZON_BRAKET_QDMI_device_job_get_results(
+                job, 0, QDMI_JOB_RESULT_SHOTS, 0, nullptr, nullptr),
+            QDMI_ERROR_NOTSUPPORTED);
+  AMAZON_BRAKET_QDMI_device_job_free(job);
+
   task.WithActionMetadata(Aws::Braket::Model::ActionMetadata{}
                               .WithActionType("braket.ir.openqasm.program_set")
                               .WithProgramCount(2)

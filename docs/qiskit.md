@@ -6,29 +6,24 @@ language_info:
   name: python
 ---
 
-# Qiskit execution through QDMI
+# Qiskit
 
-Install the package with the Qiskit adapter:
+Use `AmazonBraketBackend` to compile circuits for a simulator or QPU and submit
+them to Amazon Braket.
+
+## Install
 
 ```console
 uv pip install "amazon-braket-qdmi[qiskit]"
 ```
 
-The adapter exposes the selected Amazon Braket device as a Qiskit `BackendV2`.
-Follow MQT Core's
-[compile-and-run guide](https://mqt.readthedocs.io/projects/core/latest/qdmi/qdmi_backend.html)
-for device-specific compilation and result handling. The device adapts flat
-native OpenQASM programs to the selected simulator or QPU's submission
-requirements. Readout must be terminal.
+[Configure AWS credentials and S3 access](configuration.md) before opening a
+device. Submitting a QuantumTask can incur charges, including on SV1.
 
-A circuit list uses a native ProgramSet when supported, otherwise separate tasks
-in input order. [Native results](api.md#job-results) follow the submitted
-classical register.
+## Select a backend
 
-## Select a catalogue device
-
-Concrete IDs use the packaged device ARN and Region. Optional arguments override
-those session defaults.
+Choose an ID from the [device catalogue](device_catalog.md). For example,
+`amazon.braket.sv1` selects the SV1 simulator in `us-east-1`.
 
 ```{code-cell} ipython3
 from amazon.braket.qdmi.qiskit import AmazonBraketBackend
@@ -40,7 +35,8 @@ from amazon.braket.qdmi.qiskit import AmazonBraketBackend
 backend = AmazonBraketBackend("amazon.braket.sv1")
 ```
 
-Use the generic entry for a device that is not in the catalogue:
+You can also specify the ARN and Region directly. This selects the same
+simulator and works with other device ARNs that are missing from the catalogue.
 
 ```{code-cell} ipython3
 :tags: [skip-execution]
@@ -51,17 +47,24 @@ backend = AmazonBraketBackend(
 )
 ```
 
-AWS credentials come from the AWS SDK default credential provider chain.
+If you have
+[MQT Core session settings](https://mqt.readthedocs.io/projects/core/latest/qdmi/driver.html#set-session-parameters),
+use
+`AmazonBraketBackend.from_device_id(device_id, session_parameters=settings)`. To
+[reuse an open device](configuration.md#reuse-a-session), pass
+`AmazonBraketBackend(device=device)` and omit the connection settings.
 
-## Run a circuit on SV1
+In both cases, `backend.device_id` identifies the open device. Use
+`backend.set_options(output_s3_uri=uri)` to
+[choose the S3 destination](#override-the-result-destination) for subsequent
+jobs.
 
-Running the following example submits one 10-shot QuantumTask to SV1. Configure
-AWS credentials with Braket and S3 access before running it.
+## Compile and execute
+
+This example submits one 10-shot QuantumTask to SV1.
 
 ```{code-cell} ipython3
 from qiskit import QuantumCircuit
-
-from amazon.braket.qdmi.qiskit import AmazonBraketBackend
 
 circuit = QuantumCircuit(2)
 circuit.h(0)
@@ -72,45 +75,48 @@ circuit.measure_all()
 ```{code-cell} ipython3
 :tags: [skip-execution]
 
-backend = AmazonBraketBackend("amazon.braket.sv1")
-native = backend.compile(circuit)
-counts = backend.run(native, shots=10).result().get_counts()
+compiled = backend.compile(circuit)
+counts = backend.run(compiled, shots=10).result().get_counts()
 print(counts)
 ```
 
-The device uses the standard regional result bucket when submitting the task.
-See {doc}`configuration` for its name and the required Braket, STS, and S3
-permissions.
+Expect counts for `00` and `11`. With only ten shots, you may see just one of
+the two outcomes.
+
+The device submits flat OpenQASM programs with terminal measurements. A list of
+circuits uses a [ProgramSet](usage.md) when supported. Otherwise, the device
+submits separate tasks in input order. See [native results](api.md#job-results)
+for the data returned by Braket.
 
 ## Use Qiskit primitives
 
-MQT Core supplies sampler and estimator interfaces for native Qiskit circuits.
-Prepare measured native circuits before passing them to `backend.sampler()`;
-submission does not perform compilation. See
-[MQT Core's Qiskit integration](https://mqt.readthedocs.io/projects/core/latest/qdmi/qdmi_backend.html#qiskit-primitives)
-for primitive usage and result handling.
+Use `backend.sampler()` to collect individual shots and `backend.estimator()` to
+estimate observables. Request a Qiskit circuit when compiling for a primitive.
+The default `backend.compile` returns a program for `backend.run`.
+
+```{code-cell} ipython3
+:tags: [skip-execution]
+
+from mqt.core.mlir import OutputFormat
+
+native = backend.compile(circuit, output=OutputFormat.QISKIT)
+result = backend.sampler().run([native], shots=10).result()[0]
+print(result.join_data().get_counts())
+```
+
+See
+[MQT Core's Qiskit guide](https://mqt.readthedocs.io/projects/core/latest/qdmi/qdmi_backend.html#use-qiskit-primitives)
+for observable layouts and result handling.
 
 ## Override the result destination
 
 Jobs use the standard regional result bucket automatically. Set
 `AMZN_BRAKET_TASK_RESULTS_S3_URI` to an existing `s3://bucket/prefix` only when
-a pre-provisioned destination is required.
-
-## Use an open QDMI device
-
-Open a catalogue ID through the QDMI Client Interface and pass the device to the
-Amazon Braket backend:
-
-```{code-cell} ipython3
-from amazon.braket.qdmi.qiskit import AmazonBraketBackend
-from mqt.core.qdmi import builtin_driver as qdmi_driver
-```
-
-```{code-cell} ipython3
-:tags: [skip-execution]
-
-backend = AmazonBraketBackend(device=qdmi_driver.open_device("amazon.braket.sv1"))
-```
+a pre-provisioned destination is required. Pass `output_s3_uri` to
+`AmazonBraketBackend` to set the default for one backend. Use
+`backend.set_options(output_s3_uri=uri, reservation_id=arn)` for subsequent jobs
+or pass either keyword to `backend.run` for one job. A job reservation overrides
+the session reservation.
 
 See
 [MQSC Orchestrator](https://github.com/munich-quantum-software/orchestrator)

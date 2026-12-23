@@ -101,6 +101,18 @@ struct ParsedDeviceProperties {
 
 namespace amazon::braket::qdmi {
 
+struct Histogram {
+  std::string keys;
+  std::vector<size_t> counts;
+};
+
+struct Measurements {
+  std::string shots;
+  size_t count; ///< Distinguishes zero shots from one empty output.
+
+  [[nodiscard]] auto histogram() const -> Histogram;
+};
+
 /// Recover static classical outputs from OpenQASM source or action metadata.
 ///
 /// Return the highest classical slot first, retaining initialized and unused
@@ -108,8 +120,7 @@ namespace amazon::braket::qdmi {
 /// descending measured-qubit order. Throws std::runtime_error for malformed
 /// results or invalid static readout.
 auto parseMeasurementResults(const Aws::Utils::Json::JsonView& result,
-                             std::string_view source = {})
-    -> std::vector<std::string>;
+                             std::string_view source = {}) -> Measurements;
 
 } // namespace amazon::braket::qdmi
 

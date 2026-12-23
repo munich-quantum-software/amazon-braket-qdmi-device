@@ -1,0 +1,54 @@
+# Troubleshooting
+
+## I can't find the device
+
+Run `python -m amazon.braket.qdmi --catalog_path` with the interpreter that runs
+your application. If Python cannot find the package,
+[install it](installation.md#python-package) in that environment.
+
+Compare the path with the entry for `amazon-braket-qdmi` in
+[MQT Core's list of installed manifests](https://mqt.readthedocs.io/projects/core/latest/qdmi/configuration.html#installed-device-manifests).
+If the paths match but the ID is missing, check the driver's warnings and
+[configuration overrides](https://mqt.readthedocs.io/projects/core/latest/qdmi/configuration.html#discovery-and-precedence).
+Start a new process after changing the configuration.
+
+## I can't open a session
+
+Check the [AWS credential chain](configuration.md#authentication) and the
+[device Region](device_catalog.md). The device ARN and AWS client must use the
+same Region.
+
+## My job timed out
+
+Each AWS request attempt gets its own
+[timeout](configuration.md#request-timeout). If you stop waiting for results,
+the [QuantumTask](usage.md#concurrent-submission) can still finish. Keep its
+ARN.
+
+[Reopen the job](https://mqt.readthedocs.io/projects/core/latest/qdmi/driver.html#run-and-recover-a-job)
+to check its status. If submission failed before you received an ID, check the
+provider's job history before trying again. Submitting again could duplicate the
+work.
+
+## My task finished but I cannot read the results
+
+Check the [S3 destination](configuration.md#s3-result-destination) recorded for
+the task. The identity that reads the results needs access to that location.
+Retry the read after fixing permissions.
+
+## My counts look reversed
+
+Check whether the source has static terminal assignments. Otherwise results may
+follow measured-qubit order. Compare a shot with only one bit set against the
+[result ordering example](capabilities.md#interpret-the-results).
+
+## A query returns `QDMI_ERROR_NOTSUPPORTED`
+
+Check [operation sets](device_catalog.md#operation-sets) and whether the device
+supports ProgramSets. Check the [supported capabilities](capabilities.md) before
+relying on an optional property.
+
+## Report a problem
+
+[Contact support](support.md) with the package versions, platform, and a minimal
+example. Remove credentials, account identifiers, and private service responses.

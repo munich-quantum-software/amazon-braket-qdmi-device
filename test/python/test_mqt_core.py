@@ -20,9 +20,14 @@
 from __future__ import annotations
 
 import json
+import socket
+import sys
+import time
 from importlib.metadata import distribution
 
-from amazon.braket.qdmi import AMAZON_BRAKET_QDMI_CATALOG_PATH
+import pytest
+
+from amazon.braket.qdmi import AMAZON_BRAKET_QDMI_CATALOG_PATH, open_device
 
 
 def test_installed_manifest_discovery() -> None:
@@ -34,6 +39,33 @@ def test_installed_manifest_discovery() -> None:
     assert len({device["id"] for device in devices}) == len(devices)
     sv1 = next(device for device in devices if device["id"] == "amazon.braket.sv1")
     assert sv1["session"] == {
-        "base-url": "arn:aws:braket:::device/quantum-simulator/amazon/sv1",
+        "backend": "arn:aws:braket:::device/quantum-simulator/amazon/sv1",
         "custom2": "us-east-1",
     }
+
+
+def test_request_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Let the AWS SDK connect locally but withhold the response."""
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "test")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "test")
+    monkeypatch.setenv("AWS_MAX_ATTEMPTS", "1")
+    monkeypatch.setenv("AWS_IGNORE_CONFIGURED_ENDPOINT_URLS", "false")
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        monkeypatch.setenv("AWS_ENDPOINT_URL_BRAKET", f"http://127.0.0.1:{server.getsockname()[1]}")
+        monkeypatch.setenv("AMAZON_BRAKET_DEVICE_ARN", "arn:aws:braket:::device/quantum-simulator/amazon/sv1")
+        # WinHTTP can round both 200 ms and the SDK default to four seconds.
+        windows = sys.platform == "win32"
+        device = open_device(request_timeout_ms=200 if not windows else 5_500)
+        start = time.monotonic()
+        with pytest.raises(RuntimeError) as error:
+            device.retrieve_job_by_id("test")
+        elapsed = time.monotonic() - start
+        if not windows:
+            assert 0.15 <= elapsed < 2
+            assert "Timeout" in str(error.value)
+        else:
+            # WinHTTP can report a generic network error.
+            assert 5 <= elapsed < 10
+        server.settimeout(1)
+        server.accept()[0].close()

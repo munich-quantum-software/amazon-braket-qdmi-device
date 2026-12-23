@@ -21,8 +21,8 @@ from __future__ import annotations
 
 import ctypes
 import json
-from importlib import import_module
-from importlib.metadata import entry_points
+import subprocess
+import sys
 from pathlib import Path
 
 from amazon.braket.qdmi import (
@@ -33,6 +33,19 @@ from amazon.braket.qdmi import (
     AMAZON_BRAKET_QDMI_LIBRARY_PATH,
     AMAZON_BRAKET_QDMI_PREFIX,
 )
+
+
+def test_base_package_without_optional_dependencies() -> None:
+    """Expose the provider helpers without loading MQT Core or an SDK."""
+    script = """
+import sys
+for name in ("mqt", "cudaq", "qiskit", "pennylane", "pennylane2"):
+    sys.modules[name] = None
+from amazon.braket.qdmi import job_parameters, open_device
+assert callable(open_device)
+assert job_parameters() == {}
+"""
+    subprocess.run([sys.executable, "-I", "-c", script], check=True)  # ruff: ignore[subprocess-without-shell-equals-true] - fixed interpreter and source
 
 
 def test_qdmi_device_metadata() -> None:
@@ -61,7 +74,7 @@ def test_installed_catalogue() -> None:
     for device_id, device in devices.items():
         assert device["prefix"] == AMAZON_BRAKET_QDMI_PREFIX
         if device_id != AMAZON_BRAKET_QDMI_DEVICE_ID:
-            assert device["session"]["base-url"].startswith("arn:aws:braket:")
+            assert device["session"]["backend"].startswith("arn:aws:braket:")
 
 
 def test_include_dir_exists() -> None:
@@ -105,22 +118,3 @@ def test_paths_are_absolute() -> None:
     assert AMAZON_BRAKET_QDMI_CMAKE_DIR.is_absolute()
     assert AMAZON_BRAKET_QDMI_LIBRARY_PATH.is_absolute()
     assert AMAZON_BRAKET_QDMI_CATALOG_PATH.is_absolute()
-
-
-def test_pennylane_entry_point_is_lazy_on_the_base_install() -> None:
-    """Expose the complete catalogue without importing optional dependencies."""
-    catalogue = json.loads(AMAZON_BRAKET_QDMI_CATALOG_PATH.read_text(encoding="utf-8"))
-    catalogue_ids = {device["id"] for device in catalogue["qdmi"]["devices"]}
-    amazon_entry_points = {
-        entry_point.name: entry_point
-        for entry_point in entry_points(group="pennylane.plugins")
-        if entry_point.name.startswith("amazon.braket.")
-    }
-    assert set(amazon_entry_points) == catalogue_ids
-    assert all(
-        entry_point.value.startswith("amazon.braket.qdmi._pennylane_entrypoint:AmazonBraket")
-        for entry_point in amazon_entry_points.values()
-    )
-
-    shim = import_module("amazon.braket.qdmi._pennylane_entrypoint")
-    assert "pennylane" not in shim.__dict__

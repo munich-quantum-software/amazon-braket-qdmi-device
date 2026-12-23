@@ -20,7 +20,6 @@
 import argparse
 import importlib.metadata
 import sys
-from functools import partial
 
 from . import (
     AMAZON_BRAKET_QDMI_CATALOG_PATH,
@@ -31,70 +30,24 @@ from . import (
 
 
 def main() -> None:
-    """Entry point for the amazon-braket-qdmi command line interface.
-
-    This function is called when running the `amazon-braket-qdmi` script.
-
-    .. code-block:: bash
-
-        amazon-braket-qdmi [--version] [--include_dir] [--cmake_dir] [--lib_path] [--catalog_path]
-
-    It provides the following command line options:
-
-    - :code:`--version`: Print the version and exit.
-    - :code:`--include_dir`: Print the path to the amazon-braket-qdmi C/C++ include directory.
-    - :code:`--cmake_dir`: Print the path to the amazon-braket-qdmi CMake module directory.
-    - :code:`--lib_path`: Print the path to the amazon-braket-qdmi shared library.
-    - :code:`--catalog_path`: Print the path to the installed QDMI device catalogue.
-    """
-    make_parser = partial(
-        argparse.ArgumentParser,
-        prog="amazon-braket-qdmi",
-        description="Command line interface for the Amazon Braket QDMI device library.",
-    )
+    """Print the selected installed path or package version."""
+    parser = argparse.ArgumentParser(prog="amazon-braket-qdmi", description=__doc__)
     if sys.version_info >= (3, 14):
-        make_parser = partial(make_parser, suggest_on_error=True)
-
-    parser = make_parser()
-    group = parser.add_mutually_exclusive_group()
-    group.add_argument(
-        "--version",
-        action="version",
-        version=importlib.metadata.version("amazon-braket-qdmi"),
-    )
-    group.add_argument(
-        "--include_dir",
-        action="store_true",
-        help="Print the path to the amazon-braket-qdmi C/C++ include directory",
-    )
-    group.add_argument(
-        "--cmake_dir",
-        action="store_true",
-        help="Print the path to the amazon-braket-qdmi CMake module directory",
-    )
-    group.add_argument(
-        "--lib_path",
-        action="store_true",
-        help="Print the path to the amazon-braket-qdmi shared library",
-    )
-    group.add_argument(
-        "--catalog_path",
-        action="store_true",
-        help="Print the path to the installed Amazon Braket QDMI device catalogue",
-    )
-
+        parser.suggest_on_error = True
+    options = parser.add_mutually_exclusive_group()
+    options.add_argument("--version", action="version", version=importlib.metadata.version("amazon-braket-qdmi"))
+    for option, path, resource in (
+        ("include_dir", AMAZON_BRAKET_QDMI_INCLUDE_DIR, "C and C++ headers"),
+        ("cmake_dir", AMAZON_BRAKET_QDMI_CMAKE_DIR, "CMake package directory"),
+        ("lib_path", AMAZON_BRAKET_QDMI_LIBRARY_PATH, "native device library"),
+        ("catalog_path", AMAZON_BRAKET_QDMI_CATALOG_PATH, "device catalogue"),
+    ):
+        options.add_argument(f"--{option}", dest="path", action="store_const", const=path, help=resource)
     args = parser.parse_args()
-
-    if args.include_dir:
-        print(AMAZON_BRAKET_QDMI_INCLUDE_DIR)
-    elif args.cmake_dir:
-        print(AMAZON_BRAKET_QDMI_CMAKE_DIR)
-    elif args.lib_path:
-        print(AMAZON_BRAKET_QDMI_LIBRARY_PATH)
-    elif args.catalog_path:
-        print(AMAZON_BRAKET_QDMI_CATALOG_PATH)
-    else:
+    if args.path is None:
         parser.print_help()
+    else:
+        print(args.path)
 
 
 if __name__ == "__main__":
