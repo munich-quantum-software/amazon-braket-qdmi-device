@@ -78,6 +78,12 @@ Simulators report universal applicability for their variable-width unitary and
 Kraus operations. Operations with unknown applicability return
 `QDMI_ERROR_NOTSUPPORTED`.
 
+For IQM devices, `QDMI_OPERATION_PROPERTY_FIDELITY` reports the site's readout
+fidelity (`fRO`) for `measure`. For `prx`, it uses the site's simultaneous
+single-qubit randomized benchmarking result (`f1Q_simultaneous_RB`) as an
+estimate across all rotation angles. A missing or invalid value returns
+`QDMI_ERROR_NOTSUPPORTED` for that site.
+
 ## Job properties
 
 QPU programs must be compiled to the device's native gates and physical site

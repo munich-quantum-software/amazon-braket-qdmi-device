@@ -148,7 +148,7 @@ public:
                        const std::string& propertiesJson,
                        ParsedDeviceProperties& properties) const -> int;
 
-  /** @brief Add IQM T1 and T2 values when the provider schema contains them. */
+  /// Add IQM coherence times, PRX and readout fidelities when available.
   static auto
   enrichIqmCalibration(const Aws::Utils::Json::JsonView& propertiesJson,
                        ParsedDeviceProperties& properties) -> void;
