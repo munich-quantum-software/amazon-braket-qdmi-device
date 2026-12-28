@@ -77,6 +77,7 @@
 #include "aws/core/utils/json/JsonSerializer.h"
 #include "aws/core/utils/threading/Executor.h"
 #include "aws/s3/S3Client.h"
+#include "aws/s3/model/GetObjectResult.h"
 #include "aws/sts/STSClient.h"
 
 #include <algorithm>
@@ -319,6 +320,7 @@ private:
       jobs_;
   mutable std::mutex jobsMutex_;
 
+  std::atomic_size_t prefetchEpoch_{0};
   std::jthread pollTimer_;
   auto pollPendingJobs(const std::stop_token& stop) -> void;
 
@@ -444,6 +446,14 @@ private:
   mutable std::mutex resultsMutex_;
   mutable bool prefetchStarted_ = false;
 
+  // Protected by jobMutex_. An empty ETag marks a pending download.
+  mutable bool listFailed_ = false;
+  mutable std::string earlyBucket_;
+  mutable std::unordered_map<std::string, Aws::S3::Model::GetObjectResult>
+      earlyResults_;
+
+  template <class Work> auto enqueue(Work work) const noexcept -> void;
+  auto scanResults(bool final) const noexcept -> void;
   auto startPrefetch(
       std::optional<size_t> programIndex = std::nullopt) const noexcept -> void;
   auto awaitSubmission() const -> QDMI_STATUS;
