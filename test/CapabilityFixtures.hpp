@@ -64,8 +64,8 @@ constexpr std::string_view IQM_GARNET = R"({
     "supportedPragmas": ["verbatim"]
   }},
   "provider": {"properties": {"one_qubit": {
-    "1": {"T1": 0.00004, "T2": 0.00003},
-    "2": {"T1": 0.00005, "T2": 0.00004},
+    "1": {"T1": 0.00004, "T2": 0.00003, "f1Q_simultaneous_RB": 0.999, "fRO": 0.981},
+    "2": {"T1": 0.00005, "T2": 0.00004, "f1Q_simultaneous_RB": null, "fRO": -1},
     "5": {"T1": 0.00006, "T2": 0.00005}
   }}},
   "standardized": {"twoQubitProperties": {

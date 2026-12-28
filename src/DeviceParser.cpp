@@ -842,5 +842,25 @@ auto GateModelCapabilityParser::enrichIqmCalibration(
     if (qubitData.ValueExists("T2")) {
       site->t2_ = secondsToNanoseconds(qubitData.GetDouble("T2"));
     }
+    // Use simultaneous single-qubit RB as an estimate for native IQM PRX.
+    for (const auto& [gate, metric] : {
+             std::pair{"prx", "f1Q_simultaneous_RB"},
+             std::pair{"measure", "fRO"},
+         }) {
+      const auto operation = properties.operationsMap.find(gate);
+      if (operation == properties.operationsMap.end() ||
+          !qubitData.ValueExists(metric)) {
+        continue;
+      }
+      const auto field = qubitData.GetObject(metric);
+      if (!field.IsFloatingPointType() && !field.IsIntegerType()) {
+        continue;
+      }
+      const auto value = field.AsDouble();
+      if (value >= 0.0 && value <= 1.0) {
+        operation->second->siteFidelities_.push_back(
+            {.sites = {site}, .value = value});
+      }
+    }
   }
 }

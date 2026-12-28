@@ -15,6 +15,11 @@ releases may include breaking changes.
 - ⚡ Prefetch ProgramSet results as Braket publishes them to S3 ([#387])
   ([**@burgholzer**])
 
+### Fixed
+
+- 🐛 Expose IQM readout fidelities and PRX fidelity estimates for each
+  calibrated site ([#399]) ([**@burgholzer**])
+
 ## [1.5.0] - 2026-12-23
 
 ### Added
@@ -371,6 +376,7 @@ _This is the initial release of the `amazon-braket-qdmi-device` project._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#399]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/399
 [#387]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/387
 [#385]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/385
 [#384]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/384
