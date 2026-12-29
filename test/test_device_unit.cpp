@@ -976,8 +976,12 @@ TEST_F(AwsRetryConfigurationTest, RetriesQuotaErrorsOnlyForTaskCreation) {
   Aws::Braket::BraketClientConfiguration configuration;
   configuration.region = "us-east-1";
   amazon::braket::qdmi::detail::configureRetries(configuration);
-  const amazon::braket::qdmi::detail::BraketClient client{
-      Aws::Auth::AWSCredentials{"access", "secret"}, nullptr, configuration};
+  struct TestClient : amazon::braket::qdmi::detail::BraketClient {
+    using BraketClient::BraketClient;
+    using BraketClient::BuildAWSError;
+  };
+  const TestClient client{Aws::Auth::AWSCredentials{"access", "secret"},
+                          nullptr, configuration};
   for (const auto* name : {
            "ServiceQuotaExceededException",
            "ValidationException",

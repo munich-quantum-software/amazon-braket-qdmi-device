@@ -72,8 +72,12 @@
 #include "aws/braket/BraketClient.h"
 #include "aws/braket/BraketServiceClientModel.h"
 #include "aws/braket/model/DeviceType.h"
+#include "aws/braket/model/GetQuantumTaskResult.h"
 #include "aws/core/auth/AWSCredentialsProvider.h"
+#include "aws/core/client/AWSError.h"
 #include "aws/core/client/ClientConfiguration.h"
+#include "aws/core/client/CoreErrors.h"
+#include "aws/core/http/HttpResponse.h"
 #include "aws/core/utils/json/JsonSerializer.h"
 #include "aws/core/utils/threading/Executor.h"
 #include "aws/s3/S3Client.h"
@@ -92,7 +96,6 @@
 #include <limits>
 #include <memory>
 #include <mutex>
-#include <new>
 #include <optional>
 #include <random>
 #include <shared_mutex>
@@ -102,6 +105,10 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+
+#ifdef _MSC_VER
+#include <new>
+#endif
 
 // Forward declarations
 struct AMAZON_BRAKET_QDMI_Device_Job_impl_d;
@@ -135,6 +142,7 @@ class BraketClient : public Aws::Braket::BraketClient {
 public:
   using Aws::Braket::BraketClient::BraketClient;
 
+protected:
   auto
   BuildAWSError(const std::shared_ptr<Aws::Http::HttpResponse>& response) const
       -> Aws::Client::AWSError<Aws::Client::CoreErrors> override;
@@ -155,7 +163,7 @@ inline auto configureCaBundle(Aws::Client::ClientConfiguration& configuration)
   for (const auto* variable : {"AWS_CA_BUNDLE", "SSL_CERT_FILE"}) {
     if (const auto value = getEnvironment(variable);
         value.has_value() && !value->empty()) {
-      configuration.caFile = value->c_str();
+      configuration.caFile = *value;
       return;
     }
   }
@@ -168,7 +176,7 @@ inline auto configureCaBundle(Aws::Client::ClientConfiguration& configuration)
       "/etc/ssl/cert.pem",
   };
   for (const auto* bundle : bundles) {
-    if (std::ifstream file{bundle}; file.good()) {
+    if (const std::ifstream file{bundle}; file.good()) {
       configuration.caFile = bundle;
       return;
     }
