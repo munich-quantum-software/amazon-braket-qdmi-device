@@ -2200,9 +2200,10 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::submit() -> QDMI_STATUS try {
       std::make_shared<std::packaged_task<void(std::int64_t)>>(
           [this, request = std::move(request)](std::int64_t queuedAt) {
             if (queuedAt != 0) {
+              const auto dequeuedAt = braket_study_trace::now();
               braket_study_trace::Span{"submission_executor_delay", session_,
                                        this}
-                  .finishDelay(queuedAt);
+                  .finishDelay(queuedAt, dequeuedAt);
             }
             auto result = QDMI_SUCCESS;
             try {
@@ -2428,11 +2429,11 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::refreshStatus(
     -> QDMI_STATUS try {
   // Flush after the span and both locks.
   const braket_study_trace::FlushScope flushScope;
-  const braket_study_trace::Arguments args{
-      {"queuePosition", queuePosition != nullptr},
-  };
-  const braket_study_trace::Span trace{"refresh_status", session_, this, -1,
-                                       args};
+  const braket_study_trace::Span trace(
+      "refresh_status", session_, this, -1,
+      {
+          {"queuePosition", queuePosition != nullptr},
+      });
   if (status == nullptr) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
@@ -2713,11 +2714,11 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::resolveResultJson(
 
 auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::fetchResultManifest() const
     -> QDMI_STATUS {
-  const braket_study_trace::Arguments args{
-      {"cached", resultManifest_.has_value()},
-  };
-  const braket_study_trace::Span trace{"fetch_result_manifest", session_, this,
-                                       -1, args};
+  const braket_study_trace::Span trace(
+      "fetch_result_manifest", session_, this, -1,
+      {
+          {"cached", resultManifest_.has_value()},
+      });
   const auto status = status_.load();
   if (status != QDMI_JOB_STATUS_DONE &&
       (!programSet_ || (status != QDMI_JOB_STATUS_FAILED &&
@@ -3147,9 +3148,9 @@ void AMAZON_BRAKET_QDMI_device_session_free(
 int AMAZON_BRAKET_QDMI_device_session_set_parameter(
     AMAZON_BRAKET_QDMI_Device_Session session,
     QDMI_Device_Session_Parameter param, const size_t size, const void* value) {
-  const braket_study_trace::Arguments args{{"param", param}, {"size", size}};
-  const braket_study_trace::Span trace{"session_set_parameter", session,
-                                       nullptr, -1, args};
+  const braket_study_trace::Span trace("session_set_parameter", session,
+                                       nullptr, -1,
+                                       {{"param", param}, {"size", size}});
   return session == nullptr ? QDMI_ERROR_INVALIDARGUMENT
                             : session->setParameter(param, size, value);
 }
@@ -3175,13 +3176,13 @@ int AMAZON_BRAKET_QDMI_device_session_set_parameter(
 int AMAZON_BRAKET_QDMI_device_session_query_device_property(
     AMAZON_BRAKET_QDMI_Device_Session session, const QDMI_Device_Property prop,
     const size_t size, void* value, size_t* sizeRet) {
-  const braket_study_trace::Arguments args{
-      {"prop", prop},
-      {"size", size},
-      {"sizeOnly", value == nullptr},
-  };
-  const braket_study_trace::Span trace{"session_query_device_property", session,
-                                       nullptr, -1, args};
+  const braket_study_trace::Span trace("session_query_device_property", session,
+                                       nullptr, -1,
+                                       {
+                                           {"prop", prop},
+                                           {"size", size},
+                                           {"sizeOnly", value == nullptr},
+                                       });
   return session == nullptr
              ? QDMI_ERROR_INVALIDARGUMENT
              : session->queryDeviceProperty(prop, size, value, sizeRet);
@@ -3268,9 +3269,8 @@ void AMAZON_BRAKET_QDMI_device_job_free(AMAZON_BRAKET_QDMI_Device_Job job) {
 int AMAZON_BRAKET_QDMI_device_job_set_parameter(
     AMAZON_BRAKET_QDMI_Device_Job job, const QDMI_Device_Job_Parameter param,
     const size_t size, const void* value) {
-  const braket_study_trace::Arguments args{{"param", param}, {"size", size}};
-  const braket_study_trace::Span trace{"job_set_parameter", nullptr, job, -1,
-                                       args};
+  const braket_study_trace::Span trace("job_set_parameter", nullptr, job, -1,
+                                       {{"param", param}, {"size", size}});
   return job == nullptr ? QDMI_ERROR_INVALIDARGUMENT
                         : job->setParameter(param, size, value);
 }
@@ -3278,12 +3278,11 @@ int AMAZON_BRAKET_QDMI_device_job_set_parameter(
 int AMAZON_BRAKET_QDMI_device_job_set_programs(
     AMAZON_BRAKET_QDMI_Device_Job job, const QDMI_Program_Format format,
     const size_t count, const size_t* sizes, const void* const* programs) {
-  const braket_study_trace::Arguments args{
-      {"format", format},
-      {"count", count},
-  };
-  const braket_study_trace::Span trace{"job_set_programs", nullptr, job, -1,
-                                       args};
+  const braket_study_trace::Span trace("job_set_programs", nullptr, job, -1,
+                                       {
+                                           {"format", format},
+                                           {"count", count},
+                                       });
   return job == nullptr ? QDMI_ERROR_INVALIDARGUMENT
                         : job->setPrograms(format, count, sizes, programs);
 }
@@ -3292,13 +3291,12 @@ int AMAZON_BRAKET_QDMI_device_job_get_program(AMAZON_BRAKET_QDMI_Device_Job job,
                                               const size_t programIndex,
                                               const size_t size, void* data,
                                               size_t* sizeRet) {
-  const braket_study_trace::Arguments args{
-      {"programIndex", programIndex},
-      {"size", size},
-      {"sizeOnly", data == nullptr},
-  };
-  const braket_study_trace::Span trace{"job_get_program", nullptr, job, -1,
-                                       args};
+  const braket_study_trace::Span trace("job_get_program", nullptr, job, -1,
+                                       {
+                                           {"programIndex", programIndex},
+                                           {"size", size},
+                                           {"sizeOnly", data == nullptr},
+                                       });
   return job == nullptr ? QDMI_ERROR_INVALIDARGUMENT
                         : job->getProgram(programIndex, size, data, sizeRet);
 }
@@ -3316,13 +3314,12 @@ int AMAZON_BRAKET_QDMI_device_job_get_program_status(
 int AMAZON_BRAKET_QDMI_device_job_query_property(
     AMAZON_BRAKET_QDMI_Device_Job job, const QDMI_Device_Job_Property prop,
     const size_t size, void* value, size_t* sizeRet) {
-  const braket_study_trace::Arguments args{
-      {"prop", prop},
-      {"size", size},
-      {"sizeOnly", value == nullptr},
-  };
-  const braket_study_trace::Span trace{"job_query_property", nullptr, job, -1,
-                                       args};
+  const braket_study_trace::Span trace("job_query_property", nullptr, job, -1,
+                                       {
+                                           {"prop", prop},
+                                           {"size", size},
+                                           {"sizeOnly", value == nullptr},
+                                       });
   return job == nullptr ? QDMI_ERROR_INVALIDARGUMENT
                         : job->queryProperty(prop, size, value, sizeRet);
 }
@@ -3391,8 +3388,8 @@ int AMAZON_BRAKET_QDMI_device_job_check(AMAZON_BRAKET_QDMI_Device_Job job,
 int AMAZON_BRAKET_QDMI_device_job_wait(AMAZON_BRAKET_QDMI_Device_Job job,
                                        const size_t timeout) {
   const braket_study_trace::FlushScope flushScope;
-  const braket_study_trace::Arguments args{{"timeout", timeout}};
-  const braket_study_trace::Span trace{"job_wait", nullptr, job, -1, args};
+  const braket_study_trace::Span trace("job_wait", nullptr, job, -1,
+                                       {{"timeout", timeout}});
   return job == nullptr ? QDMI_ERROR_INVALIDARGUMENT : job->wait(timeout);
 }
 
@@ -3417,14 +3414,13 @@ int AMAZON_BRAKET_QDMI_device_job_get_results(AMAZON_BRAKET_QDMI_Device_Job job,
                                               QDMI_Job_Result result,
                                               const size_t size, void* data,
                                               size_t* sizeRet) {
-  const braket_study_trace::Arguments args{
-      {"programIndex", programIndex},
-      {"result", result},
-      {"size", size},
-      {"sizeOnly", data == nullptr},
-  };
-  const braket_study_trace::Span trace{"job_get_results", nullptr, job, -1,
-                                       args};
+  const braket_study_trace::Span trace("job_get_results", nullptr, job, -1,
+                                       {
+                                           {"programIndex", programIndex},
+                                           {"result", result},
+                                           {"size", size},
+                                           {"sizeOnly", data == nullptr},
+                                       });
   return job == nullptr
              ? QDMI_ERROR_INVALIDARGUMENT
              : job->getResults(programIndex, result, size, data, sizeRet);
@@ -3447,13 +3443,13 @@ int AMAZON_BRAKET_QDMI_device_job_get_results(AMAZON_BRAKET_QDMI_Device_Job job,
 int AMAZON_BRAKET_QDMI_device_session_query_site_property(
     AMAZON_BRAKET_QDMI_Device_Session session, AMAZON_BRAKET_QDMI_Site site,
     QDMI_Site_Property prop, const size_t size, void* value, size_t* sizeRet) {
-  const braket_study_trace::Arguments args{
-      {"prop", prop},
-      {"size", size},
-      {"sizeOnly", value == nullptr},
-  };
-  const braket_study_trace::Span trace{"session_query_site_property", session,
-                                       nullptr, -1, args};
+  const braket_study_trace::Span trace("session_query_site_property", session,
+                                       nullptr, -1,
+                                       {
+                                           {"prop", prop},
+                                           {"size", size},
+                                           {"sizeOnly", value == nullptr},
+                                       });
   if (session == nullptr) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
@@ -3485,12 +3481,15 @@ int AMAZON_BRAKET_QDMI_device_session_query_operation_property(
     const AMAZON_BRAKET_QDMI_Site* sites, size_t numParams,
     const double* params, QDMI_Operation_Property prop, size_t size,
     void* value, size_t* sizeRet) {
-  const braket_study_trace::Arguments args{
-      {"prop", prop}, {"numSites", numSites},         {"numParams", numParams},
-      {"size", size}, {"sizeOnly", value == nullptr},
-  };
-  const braket_study_trace::Span trace{"session_query_operation_property",
-                                       session, nullptr, -1, args};
+  const braket_study_trace::Span trace("session_query_operation_property",
+                                       session, nullptr, -1,
+                                       {
+                                           {"prop", prop},
+                                           {"numSites", numSites},
+                                           {"numParams", numParams},
+                                           {"size", size},
+                                           {"sizeOnly", value == nullptr},
+                                       });
   if (session == nullptr) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }

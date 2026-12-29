@@ -32,7 +32,6 @@
 #include <cstdlib>
 #include <functional>
 #include <initializer_list>
-#include <span>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -62,37 +61,28 @@ inline void flush() noexcept {
 class FlushScope {
 public:
   explicit FlushScope(const bool flushAtEnd = false) noexcept {
-    auto& current = state();
-    ++current.depth;
-    current.requested = current.requested || flushAtEnd;
+    ++depth;
+    requested = requested || flushAtEnd;
   }
   FlushScope(const FlushScope&) = delete;
   auto operator=(const FlushScope&) -> FlushScope& = delete;
   ~FlushScope() {
-    if (auto& current = state(); --current.depth == 0 && current.requested) {
-      current.requested = false;
+    if (--depth == 0 && std::exchange(requested, false)) {
       flush();
     }
   }
 
-  /// Flush now, or when the outermost scope on this thread ends.
   static void request() noexcept {
-    if (auto& current = state(); current.depth == 0) {
+    if (depth == 0) {
       flush();
     } else {
-      current.requested = true;
+      requested = true;
     }
   }
 
 private:
-  struct State {
-    int depth = 0;
-    bool requested = false;
-  };
-  static auto state() noexcept -> State& {
-    thread_local State current;
-    return current;
-  }
+  inline static thread_local int depth = 0;
+  inline static thread_local bool requested = false;
 };
 
 inline auto now() noexcept -> std::int64_t {
@@ -128,18 +118,41 @@ inline auto providerTiming(const char* remoteId,
   return record;
 }
 
-// Fixed names and integral values only. Keep the list alive alongside its span.
-using Field = std::pair<std::string_view, std::uint64_t>;
-using Arguments = std::initializer_list<Field>;
-
 class Span {
+  using Field = std::pair<std::string_view, std::uint64_t>;
+
 public:
   explicit Span(std::string_view event, const void* session = nullptr,
                 const void* job = nullptr, std::ptrdiff_t programIndex = -1,
-                std::span<const Field> arguments = {}) noexcept
-      : output_(stream()), event_(event), session_(handle(session)),
-        job_(handle(job)), programIndex_(programIndex), arguments_(arguments),
-        start_(output_ != nullptr ? now() : 0) {}
+                std::initializer_list<Field> arguments = {}) noexcept {
+    if (output_ == nullptr) {
+      return;
+    }
+    try {
+      // Only fixed field names and integral values enter the record directly.
+      line_.reserve(320);
+      line_ = R"({"event":")";
+      line_ += event;
+      line_ += '"';
+      thread_local const auto THREAD_ID =
+          std::hash<std::thread::id>{}(std::this_thread::get_id());
+      number("thread", THREAD_ID);
+      number("session", handle(session));
+      number("job", handle(job));
+      number("program_index", programIndex);
+      if (arguments.size() != 0) {
+        line_ += R"(,"arguments":{)";
+        for (const auto& [key, val] : arguments) {
+          number(key, val);
+        }
+        line_ += '}';
+      }
+      start_ = now();
+    } catch (...) {
+      output_ = nullptr;
+      std::fputs("Could not format Braket timing.\n", stderr);
+    }
+  }
   Span(const Span&) = delete;
   auto operator=(const Span&) -> Span& = delete;
   ~Span() { finish(); }
@@ -152,68 +165,49 @@ public:
     }
   }
 
-  void finishDelay(std::int64_t queuedAt) noexcept {
+  void finishDelay(std::int64_t start, std::int64_t end) noexcept {
     if (output_ != nullptr) {
-      write(queuedAt, start_, start_ - queuedAt, Status::NOT_SET);
+      write(start, end, end - start, Status::NOT_SET);
     }
   }
 
 private:
-  // Format outside the FILE lock. One write keeps concurrent records intact.
+  void number(std::string_view key, auto n) {
+    if (line_.back() != '{') {
+      line_ += ',';
+    }
+    line_ += '"';
+    line_ += key;
+    line_ += "\":";
+    std::array<char, 24> digits{};
+    const auto result =
+        std::to_chars(digits.data(), digits.data() + digits.size(), n);
+    line_.append(digits.data(), result.ptr);
+  }
+
   void write(std::int64_t start, std::int64_t end, std::int64_t value,
              Status status) noexcept try {
     auto* out = std::exchange(output_, nullptr);
-    thread_local std::string line;
-    line = R"({"event":")";
-    line += event_;
-    line += '"';
-    const auto number = [](std::string_view key, auto n) {
-      if (line.back() != '{') {
-        line += ',';
-      }
-      line += '"';
-      line += key;
-      line += "\":";
-      std::array<char, 24> digits{};
-      const auto result =
-          std::to_chars(digits.data(), digits.data() + digits.size(), n);
-      line.append(digits.data(), result.ptr);
-    };
     number("start_ns", start);
     number("end_ns", end);
-    number("thread", std::hash<std::thread::id>{}(std::this_thread::get_id()));
-    number("session", session_);
-    number("job", job_);
-    number("program_index", programIndex_);
     number("value", value);
     if (status != Status::NOT_SET) {
-      line += R"(,"status":)";
-      line += Aws::Utils::Json::JsonValue{}
-                  .AsString(Aws::Braket::Model::QuantumTaskStatusMapper::
-                                GetNameForQuantumTaskStatus(status))
-                  .View()
-                  .WriteCompact();
+      line_ += R"(,"status":)";
+      line_ += Aws::Utils::Json::JsonValue{}
+                   .AsString(Aws::Braket::Model::QuantumTaskStatusMapper::
+                                 GetNameForQuantumTaskStatus(status))
+                   .View()
+                   .WriteCompact();
     }
-    if (!arguments_.empty()) {
-      line += R"(,"arguments":{)";
-      for (const auto& [key, val] : arguments_) {
-        number(key, val);
-      }
-      line += '}';
-    }
-    line += "}\n";
-    std::fwrite(line.data(), 1, line.size(), out);
+    line_ += "}\n";
+    std::fwrite(line_.data(), 1, line_.size(), out);
   } catch (...) {
     std::fputs("Could not format Braket timing.\n", stderr);
   }
 
-  std::FILE* output_;
-  std::string_view event_;
-  std::uintptr_t session_;
-  std::uintptr_t job_;
-  std::ptrdiff_t programIndex_;
-  std::span<const Field> arguments_;
-  std::int64_t start_;
+  std::FILE* output_ = stream();
+  std::string line_;
+  std::int64_t start_ = 0;
 };
 
 inline void accepted(const void* session, const void* job,
