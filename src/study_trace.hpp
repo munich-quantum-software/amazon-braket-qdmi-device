@@ -47,6 +47,12 @@ inline auto stream() noexcept -> std::FILE* {
   return output;
 }
 
+/// Correlate an early read with its eventual program index without logging S3
+/// paths.
+inline auto objectId(std::string_view key) noexcept -> std::size_t {
+  return stream() != nullptr ? std::hash<std::string_view>{}(key) : 0;
+}
+
 /// Hand buffered records to the operating system so that they survive a killed
 /// process. Does nothing when tracing is off.
 inline void flush() noexcept {

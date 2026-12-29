@@ -204,7 +204,8 @@ struct DeviceArchitecture {
   bool requiresAllQubitsMeasurement = false;
   std::string name;     // Specific device name (e.g., "Garnet")
   std::string provider; // Provider name (e.g., "IQM")
-  Aws::Braket::Model::DeviceType deviceType; // QPU or SIMULATOR
+  Aws::Braket::Model::DeviceType deviceType =
+      Aws::Braket::Model::DeviceType::NOT_SET;
 
   // Sites
   std::vector<std::unique_ptr<AMAZON_BRAKET_QDMI_Site_impl_d>> sites;

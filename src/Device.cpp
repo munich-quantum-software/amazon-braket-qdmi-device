@@ -2653,8 +2653,12 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::scanResults(
       get.SetBucket(bucket);
       get.SetKey(key);
       auto result = [&] {
-        const braket_study_trace::Span requestTrace{"s3.GetObject.early",
-                                                    session_, this};
+        const braket_study_trace::Span requestTrace{
+            "s3.GetObject.early",
+            session_,
+            this,
+            -1,
+            {{"object", braket_study_trace::objectId(key)}}};
         return session_->getS3Client()->GetObject(get);
       }();
       if (result.IsSuccess()) {
@@ -2699,8 +2703,12 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::readResultJson(
         if (const auto entry = earlyResults_.extract(request.GetKey());
             !entry.empty()) {
           // A result read while the task was running; no request is made now.
-          braket_study_trace::Span{"early_result_reused", session_, this,
-                                   programIndex}
+          braket_study_trace::Span{
+              "early_result_reused",
+              session_,
+              this,
+              programIndex,
+              {{"object", braket_study_trace::objectId(request.GetKey())}}}
               .finish();
           return std::move(entry.mapped());
         }
@@ -2742,11 +2750,6 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::resolveResultJson(
 
 auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::fetchResultManifest() const
     -> QDMI_STATUS {
-  const braket_study_trace::Span trace(
-      "fetch_result_manifest", session_, this, -1,
-      {
-          {"cached", resultManifest_.has_value()},
-      });
   const auto status = status_.load();
   if (status != QDMI_JOB_STATUS_DONE &&
       (!programSet_ || (status != QDMI_JOB_STATUS_FAILED &&
@@ -2761,6 +2764,8 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::fetchResultManifest() const
     }
   }
   if (!resultManifest_) {
+    const braket_study_trace::Span trace{"fetch_result_manifest", session_,
+                                         this};
     if (programSet_) {
       scanResults(true);
     }
