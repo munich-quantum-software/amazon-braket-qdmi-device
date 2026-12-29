@@ -4982,6 +4982,9 @@ class TracedLocalJobRun : public AmazonBraketQDMILocalJobTest {
                     row.GetInt64("value"));
         } else if (event == "braket.GetQuantumTask") {
           EXPECT_EQ(row.GetString("status"), "COMPLETED");
+          const auto source = row.GetObject("arguments");
+          EXPECT_TRUE(source.ValueExists("prefetch"));
+          EXPECT_EQ(source.GetInt64("wait"), 0);
         }
       }
       return events;

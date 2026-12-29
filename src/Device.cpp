@@ -2487,8 +2487,12 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::refreshStatus(
   }
 
   // With a deadline this covers the wait for a read that is already in flight.
-  braket_study_trace::Span requestTrace{"braket.GetQuantumTask", session_,
-                                        this};
+  braket_study_trace::Span requestTrace{
+      "braket.GetQuantumTask",
+      session_,
+      this,
+      -1,
+      {{"wait", poll == Poll::WAIT}, {"prefetch", prefetch}}};
   // A timed-out wait leaves one read in flight. Join it before polling again.
   const auto* client = session_->getClient();
   if (timed && !pendingPoll_.valid()) {
