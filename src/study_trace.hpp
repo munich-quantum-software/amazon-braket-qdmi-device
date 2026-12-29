@@ -23,6 +23,8 @@
 #include "aws/braket/model/QuantumTaskStatus.h"
 #include "aws/core/utils/json/JsonSerializer.h"
 
+#include <array>
+#include <charconv>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -30,6 +32,8 @@
 #include <cstdlib>
 #include <functional>
 #include <initializer_list>
+#include <span>
+#include <string>
 #include <string_view>
 #include <thread>
 #include <utility>
@@ -91,13 +95,13 @@ private:
   }
 };
 
-inline auto now() noexcept -> long long {
+inline auto now() noexcept -> std::int64_t {
   return std::chrono::duration_cast<std::chrono::nanoseconds>(
              std::chrono::steady_clock::now().time_since_epoch())
       .count();
 }
 
-inline auto handle(const void* pointer) noexcept -> unsigned long long {
+inline auto handle(const void* pointer) noexcept -> std::uintptr_t {
   return reinterpret_cast<std::uintptr_t>(pointer);
 }
 
@@ -124,38 +128,15 @@ inline auto providerTiming(const char* remoteId,
   return record;
 }
 
-struct Arguments {
-  char json[256];
-
-  Arguments(std::initializer_list<std::pair<const char*, unsigned long long>>
-                fields) noexcept {
-    json[0] = '\0';
-    if (stream() == nullptr) {
-      return;
-    }
-    std::size_t used = 0;
-    for (const auto& [name, value] : fields) {
-      const auto n =
-          std::snprintf(json + used, sizeof(json) - used, "%s\"%s\":%llu",
-                        used == 0 ? ",\"arguments\":{" : ",", name, value);
-      if (n < 0 || static_cast<std::size_t>(n) >= sizeof(json) - used - 1) {
-        json[0] = '\0';
-        return;
-      }
-      used += static_cast<std::size_t>(n);
-    }
-    if (used != 0) {
-      json[used++] = '}';
-      json[used] = '\0';
-    }
-  }
-};
+// Fixed names and integral values only. Keep the list alive alongside its span.
+using Field = std::pair<std::string_view, std::uint64_t>;
+using Arguments = std::initializer_list<Field>;
 
 class Span {
 public:
-  explicit Span(const char* event, const void* session = nullptr,
+  explicit Span(std::string_view event, const void* session = nullptr,
                 const void* job = nullptr, std::ptrdiff_t programIndex = -1,
-                const char* arguments = "") noexcept
+                std::span<const Field> arguments = {}) noexcept
       : output_(stream()), event_(event), session_(handle(session)),
         job_(handle(job)), programIndex_(programIndex), arguments_(arguments),
         start_(output_ != nullptr ? now() : 0) {}
@@ -163,43 +144,103 @@ public:
   auto operator=(const Span&) -> Span& = delete;
   ~Span() { finish(); }
 
-  void finish(long long value = 0) noexcept {
+  using Status = Aws::Braket::Model::QuantumTaskStatus;
+  void finish(std::int64_t value = 0,
+              Status status = Status::NOT_SET) noexcept {
     if (output_ != nullptr) {
-      const auto end = now();
-      std::fprintf(output_,
-                   "{\"event\":\"%s\",\"start_ns\":%lld,\"end_ns\":%lld,"
-                   "\"thread\":%zu,\"session\":%llu,\"job\":%llu,"
-                   "\"program_index\":%td,\"value\":%lld%s}\n",
-                   event_, start_, end,
-                   std::hash<std::thread::id>{}(std::this_thread::get_id()),
-                   session_, job_, programIndex_, value, arguments_);
-      output_ = nullptr;
+      write(start_, now(), value, status);
+    }
+  }
+
+  void finishDelay(std::int64_t queuedAt) noexcept {
+    if (output_ != nullptr) {
+      write(queuedAt, start_, start_ - queuedAt, Status::NOT_SET);
     }
   }
 
 private:
+  // Format outside the FILE lock. One write keeps concurrent records intact.
+  void write(std::int64_t start, std::int64_t end, std::int64_t value,
+             Status status) noexcept try {
+    auto* out = std::exchange(output_, nullptr);
+    thread_local std::string line;
+    line = R"({"event":")";
+    line += event_;
+    line += '"';
+    const auto number = [](std::string_view key, auto n) {
+      if (line.back() != '{') {
+        line += ',';
+      }
+      line += '"';
+      line += key;
+      line += "\":";
+      std::array<char, 24> digits{};
+      const auto result =
+          std::to_chars(digits.data(), digits.data() + digits.size(), n);
+      line.append(digits.data(), result.ptr);
+    };
+    number("start_ns", start);
+    number("end_ns", end);
+    number("thread", std::hash<std::thread::id>{}(std::this_thread::get_id()));
+    number("session", session_);
+    number("job", job_);
+    number("program_index", programIndex_);
+    number("value", value);
+    if (status != Status::NOT_SET) {
+      line += R"(,"status":)";
+      line += Aws::Utils::Json::JsonValue{}
+                  .AsString(Aws::Braket::Model::QuantumTaskStatusMapper::
+                                GetNameForQuantumTaskStatus(status))
+                  .View()
+                  .WriteCompact();
+    }
+    if (!arguments_.empty()) {
+      line += R"(,"arguments":{)";
+      for (const auto& [key, val] : arguments_) {
+        number(key, val);
+      }
+      line += '}';
+    }
+    line += "}\n";
+    std::fwrite(line.data(), 1, line.size(), out);
+  } catch (...) {
+    std::fputs("Could not format Braket timing.\n", stderr);
+  }
+
   std::FILE* output_;
-  const char* event_;
-  unsigned long long session_;
-  unsigned long long job_;
+  std::string_view event_;
+  std::uintptr_t session_;
+  std::uintptr_t job_;
   std::ptrdiff_t programIndex_;
-  const char* arguments_;
-  long long start_;
+  std::span<const Field> arguments_;
+  std::int64_t start_;
 };
 
 inline void accepted(const void* session, const void* job,
-                     std::string_view remote_id) noexcept {
-  if (auto* output = stream();
-      output != nullptr && !remote_id.empty() &&
-      remote_id.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQR"
-                                  "STUVWXYZ0123456789-_:./") ==
-          std::string_view::npos) {
-    std::fprintf(output,
-                 "{\"event\":\"accepted\",\"start_ns\":%lld,\"session\":%llu,"
-                 "\"job\":%llu,\"remote_id\":\"%.*s\"}\n",
-                 now(), handle(session), handle(job),
-                 static_cast<int>(remote_id.size()), remote_id.data());
+                     const std::string& remoteId) noexcept try {
+  if (auto* output = stream(); output != nullptr && !remoteId.empty()) {
+    Aws::Utils::Json::JsonValue record;
+    record.WithString("event", "accepted")
+        .WithInt64("start_ns", now())
+        .WithInt64("session", static_cast<std::int64_t>(handle(session)))
+        .WithInt64("job", static_cast<std::int64_t>(handle(job)))
+        .WithString("remote_id", remoteId);
+    std::fputs((record.View().WriteCompact() + "\n").c_str(), output);
   }
+} catch (...) {
+  std::fputs("Could not trace accepted Braket task.\n", stderr);
+}
+
+inline void
+terminal(const std::string& remoteId,
+         const Aws::Braket::Model::GetQuantumTaskResult& task) noexcept try {
+  if (auto* output = stream(); output != nullptr) {
+    const auto record = providerTiming(remoteId.c_str(), task);
+    std::fputs((record.View().WriteCompact() + "\n").c_str(), output);
+    FlushScope::request();
+  }
+} catch (...) {
+  std::fputs("Could not trace terminal Braket status.\n", stderr);
 }
 
 } // namespace braket_study_trace

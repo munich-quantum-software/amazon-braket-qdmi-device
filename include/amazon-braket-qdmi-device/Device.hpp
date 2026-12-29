@@ -463,11 +463,12 @@ private:
   auto fetchMeasurements(size_t programIndex) const -> QDMI_STATUS;
   auto readResultJson(const std::string& relativePath,
                       Aws::Utils::Json::JsonValue& json,
-                      bool* missingKey = nullptr) const -> QDMI_STATUS;
+                      bool* missingKey = nullptr,
+                      std::ptrdiff_t programIndex = -1) const -> QDMI_STATUS;
   auto resolveResultJson(Aws::Utils::Json::JsonView& value,
                          Aws::Utils::Json::JsonValue& json,
-                         const std::string& directory = {}) const
-      -> QDMI_STATUS;
+                         const std::string& directory = {},
+                         std::ptrdiff_t programIndex = -1) const -> QDMI_STATUS;
   auto supportsPrograms(QDMI_Program_Format format, size_t count,
                         size_t shots) const -> QDMI_STATUS;
   /// Write the reported position to a non-null `queuePosition` for a queued
