@@ -34,11 +34,13 @@ struct JobWaitFunctions {
   using CheckStatus = auto (*)(void*, QDMI_Job_Status*, WaitClock::time_point)
       -> QDMI_STATUS;
   using Now = auto (*)(void*) -> WaitClock::time_point;
+  using WaitForTurn = auto (*)(void*, WaitClock::time_point) -> void;
   using SleepFor = auto (*)(void*, WaitClock::duration) -> void;
 
   void* context;
   CheckStatus checkStatus;
   Now now;
+  WaitForTurn waitForTurn;
   SleepFor sleepFor;
 };
 

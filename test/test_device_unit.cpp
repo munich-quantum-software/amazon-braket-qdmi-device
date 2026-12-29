@@ -133,7 +133,8 @@ struct AMAZON_BRAKET_QDMI_Device_Job_TestAccess {
   static auto poll(AMAZON_BRAKET_QDMI_Device_Job job, QDMI_Job_Status* status)
       -> QDMI_STATUS {
     return job->refreshStatus(
-        status, nullptr, std::chrono::steady_clock::time_point::max(), true);
+        status, nullptr, std::chrono::steady_clock::time_point::max(),
+        AMAZON_BRAKET_QDMI_Device_Job_impl_d::Poll::PREFETCH);
   }
 
   static auto startPrefetch(AMAZON_BRAKET_QDMI_Device_Job job) -> void {
@@ -732,10 +733,7 @@ auto installParsedArchitecture(AMAZON_BRAKET_QDMI_Device_Session session,
 
 struct WaitState {
   QDMI_STATUS checkResult = QDMI_SUCCESS;
-  std::array<QDMI_Job_Status, 2> checkedStatuses{
-      QDMI_JOB_STATUS_RUNNING,
-      QDMI_JOB_STATUS_RUNNING,
-  };
+  size_t finishOnCheck = 0;
   amazon::braket::qdmi::detail::WaitClock::duration elapsed{};
   size_t checkCalls = 0;
   size_t nowCalls = 0;
@@ -751,9 +749,10 @@ auto makeWaitFunctions(WaitState& state)
           [](void* context, QDMI_Job_Status* status,
              amazon::braket::qdmi::detail::WaitClock::time_point) {
             auto* waitState = static_cast<WaitState*>(context);
-            const auto statusIndex = waitState->checkCalls == 0U ? 0U : 1U;
             ++waitState->checkCalls;
-            *status = waitState->checkedStatuses[statusIndex];
+            *status = waitState->checkCalls == waitState->finishOnCheck
+                          ? QDMI_JOB_STATUS_DONE
+                          : QDMI_JOB_STATUS_RUNNING;
             return waitState->checkResult;
           },
       .now =
@@ -765,10 +764,15 @@ auto makeWaitFunctions(WaitState& state)
                         ? amazon::braket::qdmi::detail::WaitClock::duration{}
                         : waitState->elapsed);
           },
+      .waitForTurn =
+          [](void*, std::chrono::steady_clock::time_point) {
+            ADD_FAILURE() << "Unexpected polling backoff";
+          },
       .sleepFor =
           [](void* context, std::chrono::steady_clock::duration duration) {
-            static_cast<WaitState*>(context)->slept = duration;
             auto* waitState = static_cast<WaitState*>(context);
+            waitState->slept = duration;
+            waitState->elapsed += duration;
             ++waitState->sleepCalls;
           },
   };
@@ -2133,7 +2137,7 @@ TEST_F(AmazonBraketQDMILocalJobTest, JobWaitCompletesAfterPolling) {
 
   WaitState state;
   state.elapsed = std::chrono::milliseconds{100};
-  state.checkedStatuses[1] = QDMI_JOB_STATUS_DONE;
+  state.finishOnCheck = 2;
   const auto functions = makeWaitFunctions(state);
 
   EXPECT_EQ(
@@ -2144,6 +2148,32 @@ TEST_F(AmazonBraketQDMILocalJobTest, JobWaitCompletesAfterPolling) {
   EXPECT_EQ(state.sleepCalls, 1U);
   EXPECT_EQ(state.slept, std::chrono::milliseconds{60});
   AMAZON_BRAKET_QDMI_device_job_free(freshJob);
+}
+
+TEST_F(AmazonBraketQDMILocalJobTest, JobWaitResumesFastPollingOnHandoff) {
+  auto* job = createConfiguredJob(session);
+  ASSERT_NE(job, nullptr);
+  WaitState state;
+  state.elapsed = std::chrono::seconds{3};
+  state.finishOnCheck = 5;
+  auto functions = makeWaitFunctions(state);
+  functions.waitForTurn = [](void* context,
+                             std::chrono::steady_clock::time_point until) {
+    auto& clock = *static_cast<WaitState*>(context);
+    EXPECT_EQ(until.time_since_epoch() - clock.elapsed,
+              std::chrono::milliseconds{500});
+    // One full interval, then a handoff after 200 ms and a fast poll.
+    if (clock.checkCalls == 2) {
+      clock.elapsed = until.time_since_epoch();
+    } else if (clock.checkCalls == 3) {
+      clock.elapsed += std::chrono::milliseconds{200};
+    }
+  };
+  EXPECT_EQ(AMAZON_BRAKET_QDMI_Device_Job_TestAccess::wait(job, 0, functions),
+            QDMI_SUCCESS);
+  EXPECT_EQ(state.slept, std::chrono::milliseconds{160});
+  EXPECT_EQ(state.sleepCalls, 1U);
+  AMAZON_BRAKET_QDMI_device_job_free(job);
 }
 
 TEST_F(AmazonBraketQDMILocalJobTest, JobWaitPropagatesCheckFailure) {
