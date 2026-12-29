@@ -23,7 +23,13 @@ jobs:
       extend-default-filters: |
         {
           "cpp-tests": [".github/workflows/live-tests.yml"],
-          "python-tests": [".github/workflows/live-tests.yml"]
+          "python-tests": [".github/workflows/live-tests.yml"],
+          "cd": [
+            "pyproject.toml",
+            "test/python/test_init.py",
+            "test/python/test_main.py",
+            "test/python/test_mqt_core.py"
+          ]
         }
     permissions:
       pull-requests: read

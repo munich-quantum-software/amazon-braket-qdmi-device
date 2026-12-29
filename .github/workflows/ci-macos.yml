@@ -25,7 +25,13 @@ jobs:
             ".github/workflows/ci-macos.yml",
             ".github/workflows/live-tests.yml"
           ],
-          "cd": [".github/workflows/ci-macos.yml"]
+          "cd": [
+            ".github/workflows/ci-macos.yml",
+            "pyproject.toml",
+            "test/python/test_init.py",
+            "test/python/test_main.py",
+            "test/python/test_mqt_core.py"
+          ]
         }
     permissions:
       pull-requests: read
