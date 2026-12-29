@@ -2409,6 +2409,10 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::refreshStatus(
       pollAgain_.store(*status == QDMI_JOB_STATUS_QUEUED ||
                        *status == QDMI_JOB_STATUS_RUNNING ||
                        *status == QDMI_JOB_STATUS_SUBMITTED);
+    } else if (*status == QDMI_JOB_STATUS_RUNNING && current != *status &&
+               programSet_ && pollAgain_.load()) {
+      // Start the first scan now and leave the timer armed for later results.
+      enqueue([this] { scanResults(false); });
     } else if (*status == QDMI_JOB_STATUS_DONE && pollAgain_.exchange(false)) {
       startPrefetch(0);
     }
@@ -2452,6 +2456,8 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::scanResults(
       std::erase_if(earlyResults_, [](const auto& entry) {
         return entry.second.GetETag().empty();
       });
+    } else if (status_.load() != QDMI_JOB_STATUS_RUNNING) {
+      return;
     }
     if (listFailed_ || outputS3Bucket_.empty() || outputS3Directory_.empty() ||
         (final ? earlyResults_.empty()

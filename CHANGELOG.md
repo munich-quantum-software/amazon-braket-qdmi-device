@@ -17,6 +17,8 @@ releases may include breaking changes.
 
 ### Fixed
 
+- ⚡ Start prefetching ProgramSet results when a foreground status check
+  observes `RUNNING` between background polls ([#401]) ([**@burgholzer**])
 - 🐛 Expose IQM readout fidelities and PRX fidelity estimates for each
   calibrated site ([#399]) ([**@burgholzer**])
 
@@ -376,6 +378,7 @@ _This is the initial release of the `amazon-braket-qdmi-device` project._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#401]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/401
 [#399]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/399
 [#387]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/387
 [#385]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/385
