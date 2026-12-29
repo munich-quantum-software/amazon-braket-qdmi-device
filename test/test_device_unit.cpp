@@ -4871,7 +4871,7 @@ TEST_F(AmazonBraketQDMILocalJobTest, NewPollDefersQueuedProgramReads) {
       session, std::move(executor));
   Aws::Braket::Model::GetQuantumTaskResult task;
   task.WithDeviceArn("arn:aws:braket:::device/quantum-simulator/amazon/sv1")
-      .WithStatus(Aws::Braket::Model::QuantumTaskStatus::RUNNING)
+      .WithStatus(Aws::Braket::Model::QuantumTaskStatus::QUEUED)
       .WithShots(2)
       .WithOutputS3Bucket("results")
       .WithOutputS3Directory("set")
@@ -4896,7 +4896,18 @@ TEST_F(AmazonBraketQDMILocalJobTest, NewPollDefersQueuedProgramReads) {
             QDMI_SUCCESS);
 
   AMAZON_BRAKET_QDMI_Device_Job_TestAccess::startPrefetch(first);
-  worker->runNext(); // Poll and enqueue the first speculative read.
+  worker->runNext(); // The background poll sees QUEUED.
+
+  task.SetStatus(Aws::Braket::Model::QuantumTaskStatus::RUNNING);
+  AMAZON_BRAKET_QDMI_Device_Session_TestAccess::setClient(
+      session, std::make_unique<StubBraketClient>(task));
+  QDMI_Job_Status status = QDMI_JOB_STATUS_CREATED;
+  ASSERT_EQ(AMAZON_BRAKET_QDMI_device_job_check(first, &status), QDMI_SUCCESS);
+  ASSERT_EQ(status, QDMI_JOB_STATUS_RUNNING);
+  ASSERT_EQ(AMAZON_BRAKET_QDMI_device_job_check(first, &status), QDMI_SUCCESS);
+  ASSERT_EQ(worker->pending.size(), 1U);
+  worker->runNext(); // List and enqueue the first speculative read.
+
   AMAZON_BRAKET_QDMI_Device_Job_TestAccess::startPrefetch(second);
   worker->runNext(); // Yield to the other job's poll.
   EXPECT_EQ(observed->getObjectCalls(), 0U);
