@@ -329,6 +329,7 @@ private:
   mutable std::mutex jobsMutex_;
 
   std::atomic_size_t prefetchEpoch_{0};
+  std::timed_mutex fastWait_;
   std::jthread pollTimer_;
   auto pollPendingJobs(const std::stop_token& stop) -> void;
 
@@ -486,14 +487,16 @@ private:
                       std::optional<size_t>* queuePosition = nullptr) const
       -> QDMI_STATUS;
   using WaitClock = amazon::braket::qdmi::detail::WaitClock;
+  static constexpr auto BACKGROUND_INTERVAL = std::chrono::milliseconds{500};
   static constexpr auto POLL_INTERVAL = std::chrono::milliseconds{160};
+  enum class Poll : std::uint8_t { CHECK, WAIT, PREFETCH };
   mutable WaitClock::time_point nextPoll_ = WaitClock::time_point::min();
   /// Poll the QuantumTask status. A non-null `queuePosition` requests the
   /// `QueueInfo` attribute and receives the position from the same response.
   auto
   refreshStatus(QDMI_Job_Status* status, std::optional<size_t>* queuePosition,
                 WaitClock::time_point deadline = WaitClock::time_point::max(),
-                bool prefetch = false) const -> QDMI_STATUS;
+                Poll poll = Poll::CHECK) const -> QDMI_STATUS;
   auto
   wait(size_t timeout,
        const amazon::braket::qdmi::detail::JobWaitFunctions& functions) const
@@ -510,6 +513,7 @@ private:
     }
 
     auto start = functions.now(functions.context);
+    auto activeSince = start;
     const auto deadline =
         amazon::braket::qdmi::detail::waitDeadline(start, timeout);
     QDMI_Job_Status checkedStatus = QDMI_JOB_STATUS_CREATED;
@@ -527,6 +531,14 @@ private:
         return QDMI_SUCCESS;
       }
 
+      // Count from queueing or execution so uploads, short tasks and
+      // finite waits stay on the fast cadence.
+      if (checkedStatus == QDMI_JOB_STATUS_SUBMITTED) {
+        activeSince = start;
+      } else if (timeout == 0 &&
+                 start - activeSince >= std::chrono::seconds{2}) {
+        functions.waitForTurn(functions.context, start + BACKGROUND_INTERVAL);
+      }
       const auto now = functions.now(functions.context);
       if (now >= deadline) {
         return QDMI_ERROR_TIMEOUT;
