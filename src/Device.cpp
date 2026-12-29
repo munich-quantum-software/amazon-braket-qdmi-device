@@ -969,7 +969,7 @@ auto Device::setCachedArchitecture(
 
 auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::fetchDeviceArchitecture(
     const bool refreshStatus) const -> QDMI_STATUS try {
-  braket_study_trace::Span trace{"get_device_architecture", this};
+  const braket_study_trace::Span trace{"get_device_architecture", this};
   if (deviceArn_.empty() || client_ == nullptr) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
@@ -998,7 +998,7 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::fetchDeviceArchitecture(
     Aws::Braket::Model::GetDeviceRequest request;
     request.SetDeviceArn(deviceArn_.c_str());
     auto outcome = [&] {
-      braket_study_trace::Span requestTrace{"braket.GetDevice", this};
+      const braket_study_trace::Span requestTrace{"braket.GetDevice", this};
       return client_->GetDevice(request);
     }();
     if (!outcome.IsSuccess()) {
@@ -1024,7 +1024,7 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::fetchDeviceArchitecture(
   request.SetDeviceArn(deviceArn_.c_str());
 
   auto outcome = [&] {
-    braket_study_trace::Span requestTrace{"braket.GetDevice", this};
+    const braket_study_trace::Span requestTrace{"braket.GetDevice", this};
     return client_->GetDevice(request);
   }();
   if (!outcome.IsSuccess()) {
@@ -1277,7 +1277,7 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::setParameter(
 
 auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::resolveS3Destination(
     const std::string& jobS3Uri, S3Destination& destination) -> QDMI_STATUS {
-  braket_study_trace::Span trace{"resolve_s3_destination", this};
+  const braket_study_trace::Span trace{"resolve_s3_destination", this};
   std::string uri = jobS3Uri;
   if (uri.empty()) {
     uri = amazon::braket::qdmi::detail::getEnvironment(
@@ -1304,7 +1304,7 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::resolveS3Destination(
 
   const Aws::STS::Model::GetCallerIdentityRequest identityRequest;
   const auto identityOutcome = [&] {
-    braket_study_trace::Span requestTrace{"sts.GetCallerIdentity", this};
+    const braket_study_trace::Span requestTrace{"sts.GetCallerIdentity", this};
     return stsClient_->GetCallerIdentity(identityRequest);
   }();
   if (!identityOutcome.IsSuccess()) {
@@ -1332,7 +1332,7 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::resolveS3Destination(
     createRequest.SetCreateBucketConfiguration(configuration);
   }
   const auto createOutcome = [&] {
-    braket_study_trace::Span requestTrace{"s3.CreateBucket", this};
+    const braket_study_trace::Span requestTrace{"s3.CreateBucket", this};
     return s3Client_->CreateBucket(createRequest);
   }();
   if (!createOutcome.IsSuccess()) {
@@ -1533,7 +1533,7 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::startPrefetch(
     if (programIndex || status == QDMI_JOB_STATUS_DONE ||
         status == QDMI_JOB_STATUS_FAILED ||
         status == QDMI_JOB_STATUS_CANCELED) {
-      braket_study_trace::Span prefetchTrace{
+      const braket_study_trace::Span prefetchTrace{
           "prefetch_results", session_, this,
           programIndex ? static_cast<std::ptrdiff_t>(*programIndex) : -1};
       static_cast<void>(getResults(programIndex.value_or(0),
@@ -1544,7 +1544,7 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::startPrefetch(
 
 auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::awaitSubmission() const
     -> QDMI_STATUS {
-  braket_study_trace::Span trace{"await_submission", session_, this};
+  const braket_study_trace::Span trace{"await_submission", session_, this};
   std::shared_future<void> submission;
   {
     const std::scoped_lock lock(jobMutex_);
@@ -2101,7 +2101,7 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::submit() -> QDMI_STATUS try {
   /// reject a program before anything is sent.
   std::vector<std::string> adaptedSources(programs_.size());
   {
-    braket_study_trace::Span adaptTrace{"adapt_programs", session_, this};
+    const braket_study_trace::Span adaptTrace{"adapt_programs", session_, this};
     const bool requireVerbatim = amazon::braket::qdmi::detail::getEnvironment(
                                      "QDMI_STUDY_REQUIRE_VERBATIM") == "1";
     for (size_t i = 0; i < programs_.size(); ++i) {
@@ -2151,7 +2151,7 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::submit() -> QDMI_STATUS try {
   }
 
   auto action = actionJson.View().WriteCompact();
-  const auto actionSize = static_cast<long long>(action.size());
+  const auto actionSize = static_cast<int64_t>(action.size());
   request.SetAction(std::move(action));
   payloadTrace.finish(actionSize);
 
