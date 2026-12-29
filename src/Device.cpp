@@ -2217,26 +2217,12 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::submit() -> QDMI_STATUS try {
                       amazon::braket::qdmi::detail::getEnvironment(
                           "QDMI_STUDY_WIRE_PROGRAMS");
                   path && !path->empty()) {
-                const Aws::Utils::Json::JsonValue action(request.GetAction());
-                Aws::Utils::Array<Aws::Utils::Json::JsonValue> sources(
-                    programs_.size());
-                if (programSet_) {
-                  const auto programs = action.View().GetArray("programs");
-                  for (size_t i = 0; i < programs.GetLength(); ++i) {
-                    sources[i].AsString(programs[i].GetString("source"));
-                  }
-                } else {
-                  sources[0].AsString(action.View().GetString("source"));
-                }
-                Aws::Utils::Json::JsonValue row;
-                row.AsArray(std::move(sources));
-                // Keep each smoke-test record together across submission
-                // workers.
+                // Capture the exact action, one complete request per line.
                 static std::mutex wireMutex;
                 const std::scoped_lock lock(wireMutex);
                 std::ofstream output(*path, std::ios::app);
                 output.exceptions(std::ios::failbit | std::ios::badbit);
-                output << row.View().WriteCompact() << '\n';
+                output << request.GetAction() << '\n';
                 output.close();
               }
               const auto outcome = [&] {

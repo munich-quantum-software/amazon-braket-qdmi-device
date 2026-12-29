@@ -107,7 +107,6 @@
 #include <fstream>
 #include <functional>
 #include <future>
-#include <initializer_list>
 #include <iterator>
 #include <limits>
 #include <map>
@@ -4820,18 +4819,11 @@ class WireCapture {
 
 public:
   ~WireCapture() { std::remove(path_.c_str()); }
-  void check(std::initializer_list<std::string> expected) const {
+  void check(const std::string& expected) const {
     std::ifstream input(path_);
     std::string line;
     ASSERT_TRUE(std::getline(input, line));
-    const Aws::Utils::Json::JsonValue captured(line);
-    ASSERT_TRUE(captured.WasParseSuccessful());
-    const auto sources = captured.View().AsArray();
-    ASSERT_EQ(sources.GetLength(), expected.size());
-    size_t i = 0;
-    for (const auto& source : expected) {
-      EXPECT_EQ(sources[i++].AsString(), source);
-    }
+    EXPECT_EQ(line, expected);
     EXPECT_FALSE(std::getline(input, line));
   }
 };
@@ -4867,7 +4859,7 @@ TEST_F(AmazonBraketQDMINativeJobTest, StudyRejectsUnwrappedProgramInBatch) {
   EXPECT_EQ(action.View().GetString("source"),
             "OPENQASM 3;\nbit[1] c;\n#pragma braket verbatim\nbox {\n"
             "prx(1.0, 0.0) $1;\n}\nc[0] = measure $1;\n");
-  capture.check({action.View().GetString("source")});
+  capture.check(observed->action());
   AMAZON_BRAKET_QDMI_device_job_free(job);
 }
 
@@ -5242,11 +5234,7 @@ TEST_F(AmazonBraketQDMILocalJobTest, ProgramSetsUseOneTaskAndOrderedResults) {
   ASSERT_EQ(payloads.GetLength(), 3U);
   EXPECT_EQ(payloads[0].GetString("source"), BELL_STATE_PROGRAM);
   EXPECT_EQ(payloads[1].GetString("source"), secondProgram);
-  capture.check({
-      payloads[0].GetString("source"),
-      payloads[1].GetString("source"),
-      payloads[2].GetString("source"),
-  });
+  capture.check(observed->action());
   EXPECT_EQ(payloads[1].GetObject("braketSchemaHeader").GetString("name"),
             "braket.ir.openqasm.program");
   EXPECT_EQ(payloads[2].GetString("source"),
