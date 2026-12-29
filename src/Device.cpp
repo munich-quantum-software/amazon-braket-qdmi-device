@@ -1755,6 +1755,11 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::queryOperationProperty(
                               bool, arity != 2 || !architecture->couplingMap,
                               prop, size, value, sizeRet)
   }
+  if (arity == 1 && !operation->siteFidelities_.empty()) {
+    // All sites remain applicable even when only some report calibration.
+    ADD_LIST_PROPERTY(QDMI_OPERATION_PROPERTY_SITES, AMAZON_BRAKET_QDMI_Site,
+                      architecture->sitesPtr, prop, size, value, sizeRet)
+  }
   if (arity == 2 && prop == QDMI_OPERATION_PROPERTY_SITES) {
     if (architecture->couplingMap) {
       ADD_LIST_PROPERTY(QDMI_OPERATION_PROPERTY_SITES, AMAZON_BRAKET_QDMI_Site,

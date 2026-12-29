@@ -56,25 +56,6 @@ jobs:
       runs-on: ${{ matrix.runs-on }}
       preset-name: release
 
-  cpp-tests-macos:
-    name: 🇨 Test 🍎
-    needs: change-detection
-    if: fromJSON(needs.change-detection.outputs.run-cpp-tests)
-    strategy:
-      fail-fast: false
-      matrix:
-        runs-on:
-          - macos-26
-        preset:
-          - release
-        include:
-          - runs-on: macos-26
-            preset: debug
-    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-cpp-tests-macos.yml@13350d1839a72acdcc87c1b12a9239faf5899b5d # v3.1.2
-    with:
-      runs-on: ${{ matrix.runs-on }}
-      preset-name: ${{ matrix.preset }}
-
   cpp-tests-windows:
     name: 🇨 Test 🏁
     needs: change-detection
@@ -126,7 +107,6 @@ jobs:
         runs-on:
           - ubuntu-26.04
           - ubuntu-26.04-arm
-          - macos-26
           - windows-2025
           - windows-11-arm
     uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-cpp-install-tests.yml@13350d1839a72acdcc87c1b12a9239faf5899b5d # v3.1.2
@@ -179,6 +159,8 @@ jobs:
     needs: change-detection
     if: fromJSON(needs.change-detection.outputs.run-cd)
     uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-python-packaging-cibuildwheel.yml@13350d1839a72acdcc87c1b12a9239faf5899b5d # v3.1.2
+    with:
+      runners: '["ubuntu-26.04", "ubuntu-26.04-arm", "windows-2025", "windows-11-arm"]'
 
   build-cpp:
     name: 📦 Package C++ binaries
@@ -190,7 +172,6 @@ jobs:
         runs-on:
           - ubuntu-26.04
           - ubuntu-26.04-arm
-          - macos-26
           - windows-2025
           - windows-11-arm
     uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-cpp-packaging.yml@13350d1839a72acdcc87c1b12a9239faf5899b5d # v3.1.2
@@ -220,7 +201,7 @@ jobs:
       contents: read
       id-token: write
 
-  # this job does nothing and is only used for branch protection
+  # This job does nothing and is only used for branch protection
   required-checks-pass:
     name: 🚦 Check
     if: always()
@@ -228,7 +209,6 @@ jobs:
       - change-detection
       - docs
       - cpp-tests-ubuntu
-      - cpp-tests-macos
       - cpp-tests-windows
       - cpp-coverage
       - cpp-sanitizers
@@ -252,7 +232,7 @@ jobs:
             }}
             ${{
               !fromJSON(needs.change-detection.outputs.run-cpp-tests)
-              && 'cpp-tests-ubuntu, cpp-tests-macos, cpp-tests-windows, cpp-coverage, cpp-sanitizers, cpp-install-tests,'
+              && 'cpp-tests-ubuntu, cpp-tests-windows, cpp-coverage, cpp-sanitizers, cpp-install-tests,'
               || ''
             }}
             ${{

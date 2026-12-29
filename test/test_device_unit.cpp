@@ -3742,6 +3742,28 @@ TEST_F(AmazonBraketQDMILocalJobTest,
             QDMI_SUCCESS);
   EXPECT_DOUBLE_EQ(fidelity, 0.987);
 
+  for (const auto& [name, expected] :
+       {std::pair{"prx", 0.999}, std::pair{"measure", 0.981}}) {
+    auto* const operation = architecture->operationsMap.at(name);
+    std::array<AMAZON_BRAKET_QDMI_Site, 3> sites{};
+    ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_query_operation_property(
+                  session, operation, 0, nullptr, 0, nullptr,
+                  QDMI_OPERATION_PROPERTY_SITES, sizeof(sites),
+                  static_cast<void*>(sites.data()), &siteBytes),
+              QDMI_SUCCESS);
+    EXPECT_EQ(siteBytes, sizeof(sites));
+    EXPECT_TRUE(std::ranges::equal(sites, architecture->sitesPtr));
+    const auto query = [&](AMAZON_BRAKET_QDMI_Site site) {
+      return AMAZON_BRAKET_QDMI_device_session_query_operation_property(
+          session, operation, 1, &site, 0, nullptr,
+          QDMI_OPERATION_PROPERTY_FIDELITY, sizeof(fidelity), &fidelity,
+          nullptr);
+    };
+    ASSERT_EQ(query(forwardSites[0]), QDMI_SUCCESS);
+    EXPECT_DOUBLE_EQ(fidelity, expected);
+    EXPECT_EQ(query(forwardSites[1]), QDMI_ERROR_NOTSUPPORTED);
+  }
+
   const double parameter = 0.0;
   EXPECT_EQ(AMAZON_BRAKET_QDMI_device_session_query_operation_property(
                 session, cz, 0, forwardSites.data(), 0, nullptr,
