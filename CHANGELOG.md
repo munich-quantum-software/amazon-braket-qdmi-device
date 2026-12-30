@@ -10,6 +10,11 @@ releases may include breaking changes.
 
 ## [Unreleased]
 
+### Added
+
+- ✨ Expose fidelities and coherence times for AQT, IonQ, and Rigetti devices,
+  and gate and readout durations for AQT and IonQ ([#403]) ([**@burgholzer**])
+
 ### Changed
 
 - ⚡ Reduce `GetQuantumTask` requests when waiting for several long-running
@@ -19,6 +24,11 @@ releases may include breaking changes.
 
 ### Fixed
 
+- 🐛 Report that ZZ on IonQ devices also supports angles from −π/2 to 0.
+  Compiled programs with negative angles need fewer gates ([#403])
+  ([**@burgholzer**])
+- 🐛 Report the angles that PRX and XX support on AQT devices. Compiled programs
+  could contain angles that Amazon Braket rejects ([#403]) ([**@burgholzer**])
 - ⚡ Start prefetching ProgramSet results when a foreground status check
   observes `RUNNING` between background polls ([#401]) ([**@burgholzer**])
 - 🐛 Expose IQM readout fidelities and PRX fidelity estimates for each
@@ -380,6 +390,7 @@ _This is the initial release of the `amazon-braket-qdmi-device` project._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#403]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/403
 [#402]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/402
 [#401]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/401
 [#399]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/399

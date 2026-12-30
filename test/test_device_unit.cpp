@@ -3139,32 +3139,32 @@ struct CapabilityFixtureCase {
 } // namespace
 
 TEST(DeviceParserOfflineTest, RejectsMalformedCapabilityDocuments) {
-  const GateModelCapabilityParser parser;
   ParsedDeviceProperties properties;
-  EXPECT_EQ(parser.parseProperties(Aws::Braket::Model::DeviceType::NOT_SET,
-                                   R"({})", properties),
+  EXPECT_EQ(GateModelCapabilityParser::parseProperties(
+                Aws::Braket::Model::DeviceType::NOT_SET, R"({})", properties),
             QDMI_ERROR_NOTSUPPORTED);
-  EXPECT_EQ(parser.parseProperties(Aws::Braket::Model::DeviceType::SIMULATOR,
-                                   R"({)", properties),
+  EXPECT_EQ(GateModelCapabilityParser::parseProperties(
+                Aws::Braket::Model::DeviceType::SIMULATOR, R"({)", properties),
             QDMI_ERROR_FATAL);
-  EXPECT_EQ(parser.parseProperties(Aws::Braket::Model::DeviceType::SIMULATOR,
-                                   R"({})", properties),
+  EXPECT_EQ(GateModelCapabilityParser::parseProperties(
+                Aws::Braket::Model::DeviceType::SIMULATOR, R"({})", properties),
             QDMI_ERROR_FATAL);
-  EXPECT_EQ(parser.parseProperties(Aws::Braket::Model::DeviceType::SIMULATOR,
-                                   R"({"paradigm":{}})", properties),
+  EXPECT_EQ(GateModelCapabilityParser::parseProperties(
+                Aws::Braket::Model::DeviceType::SIMULATOR, R"({"paradigm":{}})",
+                properties),
             QDMI_ERROR_FATAL);
-  EXPECT_EQ(parser.parseProperties(Aws::Braket::Model::DeviceType::SIMULATOR,
-                                   R"({"paradigm":{"qubitCount":0}})",
-                                   properties),
+  EXPECT_EQ(GateModelCapabilityParser::parseProperties(
+                Aws::Braket::Model::DeviceType::SIMULATOR,
+                R"({"paradigm":{"qubitCount":0}})", properties),
             QDMI_ERROR_FATAL);
   EXPECT_EQ(
-      parser.parseProperties(
+      GateModelCapabilityParser::parseProperties(
           Aws::Braket::Model::DeviceType::QPU,
           R"({"paradigm":{"qubitCount":2,"nativeGateSet":["x"],"connectivity":{"fullyConnected":false,"connectivityGraph":{"a":["b"]}}},"action":{"braket.ir.openqasm.program":{"supportedOperations":["x"]}}})",
           properties),
       QDMI_SUCCESS);
   EXPECT_EQ(
-      parser.parseProperties(
+      GateModelCapabilityParser::parseProperties(
           Aws::Braket::Model::DeviceType::QPU,
           R"({"paradigm":{"qubitCount":3,"nativeGateSet":["x"],"connectivity":{"fullyConnected":false,"connectivityGraph":{"a":["b"]}}},"action":{"braket.ir.openqasm.program":{"supportedOperations":["x"]}}})",
           properties),
@@ -3172,31 +3172,31 @@ TEST(DeviceParserOfflineTest, RejectsMalformedCapabilityDocuments) {
   EXPECT_EQ(properties.qubitCount, 3U);
   EXPECT_EQ(siteNames(properties), (std::vector<std::string>{"a", "b"}));
   EXPECT_EQ(
-      parser.parseProperties(
+      GateModelCapabilityParser::parseProperties(
           Aws::Braket::Model::DeviceType::QPU,
           R"({"paradigm":{"qubitCount":1,"nativeGateSet":["x"],"connectivity":{"fullyConnected":false,"connectivityGraph":{"a":["b"]}}},"action":{"braket.ir.openqasm.program":{"supportedOperations":["x"]}}})",
           properties),
       QDMI_ERROR_FATAL);
   EXPECT_EQ(
-      parser.parseProperties(
+      GateModelCapabilityParser::parseProperties(
           Aws::Braket::Model::DeviceType::QPU,
           R"({"paradigm":{"qubitCount":2,"nativeGateSet":["x"]},"action":{"braket.ir.openqasm.program":{"supportedOperations":["x"]}}})",
           properties),
       QDMI_ERROR_FATAL);
   EXPECT_EQ(
-      parser.parseProperties(
+      GateModelCapabilityParser::parseProperties(
           Aws::Braket::Model::DeviceType::QPU,
           R"({"paradigm":{"qubitCount":2,"nativeGateSet":["x"],"connectivity":{"fullyConnected":false}},"action":{"braket.ir.openqasm.program":{"supportedOperations":["x"]}}})",
           properties),
       QDMI_ERROR_FATAL);
   EXPECT_EQ(
-      parser.parseProperties(
+      GateModelCapabilityParser::parseProperties(
           Aws::Braket::Model::DeviceType::QPU,
           R"({"paradigm":{"qubitCount":2,"nativeGateSet":["x"],"connectivity":{"fullyConnected":false,"connectivityGraph":{"184467440737095516160000":["a"],"a":[]}}},"action":{"braket.ir.openqasm.program":{"supportedOperations":["x"]}}})",
           properties),
       QDMI_ERROR_FATAL);
   EXPECT_EQ(
-      parser.parseProperties(
+      GateModelCapabilityParser::parseProperties(
           Aws::Braket::Model::DeviceType::QPU,
           R"({"paradigm":{"qubitCount":2,"connectivity":{"fullyConnected":true}},"action":{"braket.ir.openqasm.program":{"supportedOperations":["x"]}}})",
           properties),
@@ -3205,26 +3205,57 @@ TEST(DeviceParserOfflineTest, RejectsMalformedCapabilityDocuments) {
 
 TEST(DeviceParserOfflineTest, HandlesSingleSiteAndCalibrationEdgeCases) {
   ParsedDeviceProperties properties;
-  const GateModelCapabilityParser parser;
   ASSERT_EQ(
-      parser.parseProperties(
+      GateModelCapabilityParser::parseProperties(
           Aws::Braket::Model::DeviceType::SIMULATOR,
           R"({"paradigm":{"qubitCount":1},"action":{"braket.ir.openqasm.program":{"supportedOperations":["x"]}}})",
           properties),
       QDMI_SUCCESS);
   EXPECT_FALSE(properties.couplingMap);
 
-  const GateModelCapabilityParser parserWithCalibration{
-      {GateModelCapabilityParser::enrichIqmCalibration}};
   ASSERT_EQ(
-      parserWithCalibration.parseProperties(
+      GateModelCapabilityParser::parseProperties(
           Aws::Braket::Model::DeviceType::QPU,
-          R"({"paradigm":{"qubitCount":1,"nativeGateSet":["x"],"connectivity":{"fullyConnected":true}},"action":{"braket.ir.openqasm.program":{"supportedOperations":["x"]}},"provider":{"properties":{"one_qubit":{"0":{"T1":-1.0,"T2":0.0},"unknown":{"T1":0.001}}}}})",
+          R"({"paradigm":{"qubitCount":1,"nativeGateSet":["x"],"connectivity":{"fullyConnected":true}},"action":{"braket.ir.openqasm.program":{"supportedOperations":["x"]}},"standardized":{"T1":{"value":1.0,"unit":"min"},"oneQubitProperties":{"0":{"T1":{"value":-1.0,"unit":"S"},"T2":{"value":0.0,"unit":"S"}},"unknown":{"T1":{"value":0.001,"unit":"S"}}}}})",
           properties),
       QDMI_SUCCESS);
   ASSERT_EQ(properties.sitesPtr.size(), 1U);
   EXPECT_EQ(properties.sitesPtr.front()->t1_, std::nullopt);
   EXPECT_EQ(properties.sitesPtr.front()->t2_, std::nullopt);
+}
+
+TEST_F(AmazonBraketQDMILocalJobTest, IgnoresMalformedCalibrationFields) {
+  ParsedDeviceProperties properties;
+  ASSERT_EQ(GateModelCapabilityParser::parseProperties(
+                Aws::Braket::Model::DeviceType::QPU, R"({
+    "paradigm":{"qubitCount":2,"nativeGateSet":["rx","cz"],"connectivity":{"fullyConnected":true}},
+    "action":{"braket.ir.openqasm.program":{"supportedOperations":["rx","cz"]}},
+    "standardized":{
+      "T1":{"value":1e10,"unit":"s"}, "T2":{"value":2e10,"unit":"s"},
+      "singleQubitFidelity":{}, "oneQubitProperties":{"0":{"oneQubitFidelity":42}},
+      "twoQubitProperties":{"0-1":{"twoQubitGateFidelity":[
+        {"gateName":"cz","fidelity":1.1},{"gateName":"CZ","fidelity":0.95}
+      ]}}
+    }
+  })",
+                properties),
+            QDMI_SUCCESS);
+  EXPECT_EQ(properties.sitesPtr.front()->t1_, 10'000'000'000'000'000'000ULL);
+  EXPECT_FALSE(properties.sitesPtr.front()->t2_);
+  EXPECT_FALSE(properties.operationsMap.at("rx")->fidelity_);
+  const auto architecture =
+      installParsedArchitecture(session, std::move(properties));
+  auto sites = architecture->sitesPtr;
+  for (int i = 0; i < 2; ++i) {
+    double fidelity = 0;
+    ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_query_operation_property(
+                  session, architecture->operationsMap.at("cz"), sites.size(),
+                  sites.data(), 0, nullptr, QDMI_OPERATION_PROPERTY_FIDELITY,
+                  sizeof(fidelity), &fidelity, nullptr),
+              QDMI_SUCCESS);
+    EXPECT_DOUBLE_EQ(fidelity, 0.95);
+    std::ranges::reverse(sites);
+  }
 }
 
 TEST(DeviceParserOfflineTest, ParsesRepresentativeCapabilityFixtures) {
@@ -3397,14 +3428,9 @@ TEST(DeviceParserOfflineTest, ParsesRepresentativeCapabilityFixtures) {
 
   for (const auto& fixture : fixtures) {
     SCOPED_TRACE(fixture.name);
-    std::vector<GateModelCapabilityParser::CalibrationEnricher> enrichers;
-    if (fixture.name == "IQM Garnet") {
-      enrichers.emplace_back(GateModelCapabilityParser::enrichIqmCalibration);
-    }
-    const GateModelCapabilityParser parser{std::move(enrichers)};
     ParsedDeviceProperties properties;
-    ASSERT_EQ(parser.parseProperties(fixture.type, std::string{fixture.json},
-                                     properties),
+    ASSERT_EQ(GateModelCapabilityParser::parseProperties(
+                  fixture.type, std::string{fixture.json}, properties),
               QDMI_SUCCESS);
     EXPECT_EQ(properties.qubitCount, fixture.sites.size());
     EXPECT_EQ(properties.supportPhysicalQubits, fixture.name == "IQM Garnet");
@@ -3434,7 +3460,7 @@ TEST(DeviceParserOfflineTest, ParsesRepresentativeCapabilityFixtures) {
 
 TEST(DeviceParserOfflineTest, CountsDistinctOrderedCouplings) {
   ParsedDeviceProperties properties;
-  ASSERT_EQ(GateModelCapabilityParser{}.parseProperties(
+  ASSERT_EQ(GateModelCapabilityParser::parseProperties(
                 Aws::Braket::Model::DeviceType::QPU,
                 R"({
     "paradigm":{"qubitCount":2,"nativeGateSet":["cnot"],
@@ -3451,50 +3477,118 @@ TEST(DeviceParserOfflineTest, CountsDistinctOrderedCouplings) {
 }
 
 TEST(DeviceParserOfflineTest, RejectsAliasedDecimalSiteIndices) {
-  const GateModelCapabilityParser parser;
   ParsedDeviceProperties properties;
   EXPECT_EQ(
-      parser.parseProperties(
+      GateModelCapabilityParser::parseProperties(
           Aws::Braket::Model::DeviceType::QPU,
           R"({"paradigm":{"qubitCount":2,"nativeGateSet":["x"],"connectivity":{"fullyConnected":false,"connectivityGraph":{"1":["01"],"01":[]}}},"action":{"braket.ir.openqasm.program":{"supportedOperations":["x"]}}})",
           properties),
       QDMI_ERROR_FATAL);
 }
 
-TEST_F(AmazonBraketQDMILocalJobTest, RigettiRxParameterDomain) {
-  const GateModelCapabilityParser parser;
+TEST_F(AmazonBraketQDMILocalJobTest, ReportsDeviceWideCalibration) {
   ParsedDeviceProperties properties;
-  ASSERT_EQ(parser.parseProperties(
+  ASSERT_EQ(GateModelCapabilityParser::parseProperties(
                 Aws::Braket::Model::DeviceType::QPU,
-                std::string{amazon::braket::qdmi::test::RIGETTI_ANKAA_3},
+                std::string{amazon::braket::qdmi::test::AQT_IBEX_Q1},
                 properties),
             QDMI_SUCCESS);
   const auto architecture =
       installParsedArchitecture(session, std::move(properties));
-  architecture->provider = "Rigetti";
-  for (auto* operation : architecture->operationsPtr) {
-    std::array<double, 8> domain{};
-    const auto domainStatus =
-        AMAZON_BRAKET_QDMI_device_session_query_operation_property(
-            session, operation, 0, nullptr, 0, nullptr,
-            QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN, sizeof(domain),
-            domain.data(), nullptr);
-    if (operation->name_ != "rx") {
-      EXPECT_EQ(domainStatus, QDMI_ERROR_NOTSUPPORTED);
-      continue;
-    }
-    ASSERT_EQ(domainStatus, QDMI_SUCCESS);
-    constexpr auto pi = std::numbers::pi;
-    EXPECT_EQ(domain,
-              (std::array{-pi, -pi, -pi / 2, -pi / 2, pi / 2, pi / 2, pi, pi}));
+  for (const auto* site : architecture->sitesPtr) {
+    EXPECT_EQ(site->t1_, 1'100'000'000U);
+    EXPECT_EQ(site->t2_, 200'000'000U);
+  }
+
+  const auto query = [&](const char* name, const QDMI_Operation_Property prop,
+                         const std::vector<AMAZON_BRAKET_QDMI_Site>& sites,
+                         auto& value) {
+    return AMAZON_BRAKET_QDMI_device_session_query_operation_property(
+        session, architecture->operationsMap.at(name), sites.size(),
+        sites.empty() ? nullptr : sites.data(), 0, nullptr, prop, sizeof(value),
+        &value, nullptr);
+  };
+  const auto& sites = architecture->sitesPtr;
+  double fidelity = 0.0;
+  uint64_t duration = 0;
+  for (const auto& [name, locus, expectedFidelity, expectedDuration] :
+       std::vector<std::tuple<const char*, std::vector<AMAZON_BRAKET_QDMI_Site>,
+                              double, uint64_t>>{
+           {"prx", {}, 0.998, 40'000},
+           {"prx", {sites[0]}, 0.999, 40'000},
+           {"prx", {sites[1]}, 0.998, 40'000},
+           {"xx", {sites[1], sites[3]}, 0.98, 300'000},
+           {"measure", {sites[2]}, 0.997, 700'000},
+       }) {
+    SCOPED_TRACE(name);
+    ASSERT_EQ(query(name, QDMI_OPERATION_PROPERTY_FIDELITY, locus, fidelity),
+              QDMI_SUCCESS);
+    EXPECT_DOUBLE_EQ(fidelity, expectedFidelity);
+    ASSERT_EQ(query(name, QDMI_OPERATION_PROPERTY_DURATION, locus, duration),
+              QDMI_SUCCESS);
+    EXPECT_EQ(duration, expectedDuration);
+  }
+  EXPECT_EQ(query("xx", QDMI_OPERATION_PROPERTY_FIDELITY, {sites[0]}, fidelity),
+            QDMI_ERROR_NOTSUPPORTED);
+  EXPECT_EQ(query("xx", QDMI_OPERATION_PROPERTY_DURATION, {sites[0], sites[0]},
+                  duration),
+            QDMI_ERROR_NOTSUPPORTED);
+  // RZ is virtual, and CNOT is not native.
+  for (const auto* name : {"rz", "cnot"}) {
+    EXPECT_EQ(query(name, QDMI_OPERATION_PROPERTY_FIDELITY, {}, fidelity),
+              QDMI_ERROR_NOTSUPPORTED);
+    EXPECT_EQ(query(name, QDMI_OPERATION_PROPERTY_DURATION, {}, duration),
+              QDMI_ERROR_NOTSUPPORTED);
   }
 }
 
+TEST_F(AmazonBraketQDMILocalJobTest, NativeParameterDomains) {
+  using namespace amazon::braket::qdmi::test;
+  using Domains = std::map<std::string, std::vector<double>>;
+  const auto check = [this](std::string_view fixture, const char* provider,
+                            Domains domains) {
+    ParsedDeviceProperties properties;
+    ASSERT_EQ(GateModelCapabilityParser::parseProperties(
+                  Aws::Braket::Model::DeviceType::QPU, std::string{fixture},
+                  properties),
+              QDMI_SUCCESS);
+    const auto architecture =
+        installParsedArchitecture(session, std::move(properties));
+    architecture->provider = provider;
+    for (auto* operation : architecture->operationsPtr) {
+      SCOPED_TRACE(operation->name_);
+      std::array<double, 8> domain{};
+      size_t size = 0;
+      const auto status =
+          AMAZON_BRAKET_QDMI_device_session_query_operation_property(
+              session, operation, 0, nullptr, 0, nullptr,
+              QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN, sizeof(domain),
+              domain.data(), &size);
+      const auto expected = domains.find(operation->name_);
+      if (expected == domains.end()) {
+        EXPECT_EQ(status, QDMI_ERROR_NOTSUPPORTED);
+        continue;
+      }
+      ASSERT_EQ(status, QDMI_SUCCESS);
+      ASSERT_EQ(size, expected->second.size() * sizeof(double));
+      EXPECT_TRUE(std::ranges::equal(
+          expected->second, std::span{domain}.first(expected->second.size())));
+      domains.erase(expected);
+    }
+    EXPECT_TRUE(domains.empty());
+  };
+  constexpr auto pi = std::numbers::pi;
+  check(RIGETTI_ANKAA_3, "Rigetti",
+        {{"rx", {-pi, -pi, -pi / 2, -pi / 2, pi / 2, pi / 2, pi, pi}}});
+  check(AQT_IBEX_Q1, "AQT",
+        {{"prx", {0.0, pi, 0.0, 2 * pi}}, {"xx", {0.0, pi / 2}}});
+  check(IONQ_FORTE, "IonQ", {{"zz", {-pi / 2, pi / 2}}});
+}
+
 TEST(DeviceParserOfflineTest, AssignsDeterministicNonnumericSiteIndices) {
-  const GateModelCapabilityParser parser;
   ParsedDeviceProperties properties;
   ASSERT_EQ(
-      parser.parseProperties(
+      GateModelCapabilityParser::parseProperties(
           Aws::Braket::Model::DeviceType::QPU,
           R"({"paradigm":{"qubitCount":4,"nativeGateSet":["x"],"connectivity":{"fullyConnected":false,"connectivityGraph":{"2":["10"],"10":["alpha"],"alpha":["beta"],"beta":[]}}},"action":{"braket.ir.openqasm.program":{"supportedOperations":["x"]}}})",
           properties),
@@ -3508,11 +3602,11 @@ TEST_F(AmazonBraketQDMILocalJobTest,
        SiteIndexQueriesPreserveProviderProgramIndices) {
   const auto checkFixture = [this](const std::string_view json,
                                    const std::vector<size_t>& expected) {
-    const GateModelCapabilityParser parser;
     ParsedDeviceProperties properties;
-    ASSERT_EQ(parser.parseProperties(Aws::Braket::Model::DeviceType::QPU,
-                                     std::string{json}, properties),
-              QDMI_SUCCESS);
+    ASSERT_EQ(
+        GateModelCapabilityParser::parseProperties(
+            Aws::Braket::Model::DeviceType::QPU, std::string{json}, properties),
+        QDMI_SUCCESS);
     const auto architecture =
         installParsedArchitecture(session, std::move(properties));
     ASSERT_EQ(architecture->sitesPtr.size(), expected.size());
@@ -3536,10 +3630,8 @@ TEST_F(AmazonBraketQDMILocalJobTest,
 
 TEST(DeviceParserOfflineTest,
      NativeAndSupportedViewsShareCanonicalOperationHandles) {
-  const GateModelCapabilityParser parser{
-      {GateModelCapabilityParser::enrichIqmCalibration}};
   ParsedDeviceProperties properties;
-  ASSERT_EQ(parser.parseProperties(
+  ASSERT_EQ(GateModelCapabilityParser::parseProperties(
                 Aws::Braket::Model::DeviceType::QPU,
                 std::string{amazon::braket::qdmi::test::IQM_GARNET},
                 properties),
@@ -3557,10 +3649,9 @@ TEST(DeviceParserOfflineTest,
 }
 
 TEST(DeviceParserOfflineTest, PreservesMergedOperationSignatureRegistry) {
-  const GateModelCapabilityParser parser;
   ParsedDeviceProperties properties;
   ASSERT_EQ(
-      parser.parseProperties(
+      GateModelCapabilityParser::parseProperties(
           Aws::Braket::Model::DeviceType::SIMULATOR,
           R"({"paradigm":{"qubitCount":3},"action":{"braket.ir.openqasm.program":{"supportedOperations":["cc_prx","measure_ff","ms","unitary","kraus","gphase","bit_flip","ccnot"]}}})",
           properties),
@@ -3588,10 +3679,9 @@ TEST(DeviceParserOfflineTest, PreservesMergedOperationSignatureRegistry) {
 
 TEST_F(AmazonBraketQDMILocalJobTest,
        PublicQueriesAcceptSupportedAndUnknownOperations) {
-  const GateModelCapabilityParser parser;
   ParsedDeviceProperties properties;
   ASSERT_EQ(
-      parser.parseProperties(
+      GateModelCapabilityParser::parseProperties(
           Aws::Braket::Model::DeviceType::SIMULATOR,
           R"({"paradigm":{"qubitCount":3},"action":{"braket.ir.openqasm.program":{"supportedOperations":["gphase","unitary","kraus","future_gate","cnot"]}}})",
           properties),
@@ -3665,7 +3755,7 @@ TEST_F(AmazonBraketQDMILocalJobTest,
 
 TEST_F(AmazonBraketQDMILocalJobTest, ListsFullyConnectedCalibratedGateSites) {
   ParsedDeviceProperties properties;
-  ASSERT_EQ(GateModelCapabilityParser{}.parseProperties(
+  ASSERT_EQ(GateModelCapabilityParser::parseProperties(
                 Aws::Braket::Model::DeviceType::QPU,
                 R"({
       "paradigm":{"qubitCount":3,"nativeGateSet":["cnot"],
@@ -3705,10 +3795,8 @@ TEST_F(AmazonBraketQDMILocalJobTest, ListsFullyConnectedCalibratedGateSites) {
 
 TEST_F(AmazonBraketQDMILocalJobTest,
        SupportedOperationHandlesRetainCalibrationQueries) {
-  const GateModelCapabilityParser parser{
-      {GateModelCapabilityParser::enrichIqmCalibration}};
   ParsedDeviceProperties properties;
-  ASSERT_EQ(parser.parseProperties(
+  ASSERT_EQ(GateModelCapabilityParser::parseProperties(
                 Aws::Braket::Model::DeviceType::QPU,
                 std::string{amazon::braket::qdmi::test::IQM_GARNET},
                 properties),
@@ -4265,7 +4353,7 @@ protected:
   void SetUp() override {
     ASSERT_NO_FATAL_FAILURE(AmazonBraketQDMILocalJobTest::SetUp());
     ParsedDeviceProperties properties;
-    ASSERT_EQ(GateModelCapabilityParser{}.parseProperties(
+    ASSERT_EQ(GateModelCapabilityParser::parseProperties(
                   Aws::Braket::Model::DeviceType::QPU,
                   std::string{amazon::braket::qdmi::test::IQM_GARNET},
                   properties),
@@ -4420,7 +4508,7 @@ TEST_F(AmazonBraketQDMINativeJobTest, AcceptsBraketSdkPrograms) {
 
 TEST_F(AmazonBraketQDMINativeJobTest, WrapsUppercaseIonQNativeCapabilities) {
   ParsedDeviceProperties properties;
-  ASSERT_EQ(GateModelCapabilityParser{}.parseProperties(
+  ASSERT_EQ(GateModelCapabilityParser::parseProperties(
                 Aws::Braket::Model::DeviceType::QPU,
                 std::string{amazon::braket::qdmi::test::IONQ_FORTE},
                 properties),
@@ -4431,14 +4519,6 @@ TEST_F(AmazonBraketQDMINativeJobTest, WrapsUppercaseIonQNativeCapabilities) {
   architecture->deviceType = Aws::Braket::Model::DeviceType::QPU;
   architecture->supportPhysicalQubits = true;
   architecture->supportVerbatim = true;
-  auto* const zz = architecture->operationsMap.at("zz");
-  std::array<double, 2> domain{};
-  ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_query_operation_property(
-                session, zz, 0, nullptr, 0, nullptr,
-                QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN, sizeof(domain),
-                domain.data(), nullptr),
-            QDMI_SUCCESS);
-  EXPECT_EQ(domain, (std::array{0.0, std::numbers::pi / 2}));
   auto client = std::make_unique<StubBraketClient>(
       Aws::Braket::Model::GetQuantumTaskResult{});
   const auto* observed = client.get();
@@ -4518,7 +4598,7 @@ TEST_F(AmazonBraketQDMINativeJobTest, WrapsRefreshedNativeCapabilities) {
   for (const auto& fixture : fixtures) {
     SCOPED_TRACE(fixture.name);
     ParsedDeviceProperties properties;
-    ASSERT_EQ(GateModelCapabilityParser{}.parseProperties(
+    ASSERT_EQ(GateModelCapabilityParser::parseProperties(
                   Aws::Braket::Model::DeviceType::QPU,
                   std::string{fixture.json}, properties),
               QDMI_SUCCESS);
@@ -4581,11 +4661,10 @@ TEST_F(AmazonBraketQDMINativeJobTest, WrapsRefreshedNativeCapabilities) {
 }
 
 TEST_F(AmazonBraketQDMINativeJobTest, OmitsBareGlobalPhaseForSimulator) {
-  const GateModelCapabilityParser parser;
   ParsedDeviceProperties properties;
-  ASSERT_EQ(parser.parseProperties(Aws::Braket::Model::DeviceType::SIMULATOR,
-                                   std::string{amazon::braket::qdmi::test::SV1},
-                                   properties),
+  ASSERT_EQ(GateModelCapabilityParser::parseProperties(
+                Aws::Braket::Model::DeviceType::SIMULATOR,
+                std::string{amazon::braket::qdmi::test::SV1}, properties),
             QDMI_SUCCESS);
   installParsedArchitecture(session, std::move(properties));
   auto client = std::make_unique<StubBraketClient>(
@@ -4621,7 +4700,7 @@ TEST_F(AmazonBraketQDMINativeJobTest, OmitsBareGlobalPhaseForSimulator) {
 
 TEST_F(AmazonBraketQDMINativeJobTest, AdaptsPhysicalSubsetForSimulator) {
   ParsedDeviceProperties properties;
-  ASSERT_EQ(GateModelCapabilityParser{}.parseProperties(
+  ASSERT_EQ(GateModelCapabilityParser::parseProperties(
                 Aws::Braket::Model::DeviceType::QPU,
                 std::string{amazon::braket::qdmi::test::IQM_GARNET},
                 properties),
@@ -4759,7 +4838,7 @@ TEST_F(AmazonBraketQDMINativeJobTest, HandlesHighLabelsAndEmptyReadout) {
     for (const bool constantOutputs : {false, true}) {
       SCOPED_TRACE(constantOutputs);
       ParsedDeviceProperties properties;
-      ASSERT_EQ(GateModelCapabilityParser{}.parseProperties(
+      ASSERT_EQ(GateModelCapabilityParser::parseProperties(
                     Aws::Braket::Model::DeviceType::QPU,
                     std::string{amazon::braket::qdmi::test::IQM_GARNET},
                     properties),
@@ -5320,7 +5399,7 @@ TEST_F(AmazonBraketQDMILocalJobTest,
   for (const auto readout : {1, 2, 3, 4, 5}) {
     SCOPED_TRACE(readout);
     ParsedDeviceProperties properties;
-    ASSERT_EQ(GateModelCapabilityParser{}.parseProperties(
+    ASSERT_EQ(GateModelCapabilityParser::parseProperties(
                   Aws::Braket::Model::DeviceType::QPU,
                   std::string{amazon::braket::qdmi::test::IQM_GARNET},
                   properties),
