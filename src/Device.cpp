@@ -1703,9 +1703,12 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::queryOperationProperty(
                       prop, size, value, sizeRet)
   }
 
-  if ((architecture->provider == "AQT" && operation->name_ == "xx") ||
-      (architecture->provider == "IonQ" && operation->name_ == "zz")) {
-    constexpr std::array domain{0.0, std::numbers::pi / 2};
+  const bool isIonqZz =
+      architecture->provider == "IonQ" && operation->name_ == "zz";
+  if (isIonqZz ||
+      (architecture->provider == "AQT" && operation->name_ == "xx")) {
+    constexpr auto max = std::numbers::pi / 2;
+    const std::array domain{isIonqZz ? -max : 0.0, max};
     ADD_LIST_PROPERTY(QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN, double, domain,
                       prop, size, value, sizeRet)
   }

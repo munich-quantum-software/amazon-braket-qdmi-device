@@ -4506,7 +4506,7 @@ TEST_F(AmazonBraketQDMINativeJobTest, WrapsUppercaseIonQNativeCapabilities) {
                 QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN, sizeof(domain),
                 domain.data(), nullptr),
             QDMI_SUCCESS);
-  EXPECT_EQ(domain, (std::array{0.0, std::numbers::pi / 2}));
+  EXPECT_EQ(domain, (std::array{-std::numbers::pi / 2, std::numbers::pi / 2}));
   auto client = std::make_unique<StubBraketClient>(
       Aws::Braket::Model::GetQuantumTaskResult{});
   const auto* observed = client.get();

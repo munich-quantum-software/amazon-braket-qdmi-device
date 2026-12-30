@@ -57,10 +57,11 @@ connectivity, the coupling map lists its ordered pairs.
 
 Query `QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN` for the angles a native gate
 supports. Rigetti RX supports four angles (−π, −π/2, π/2, and π radians). IonQ
-ZZ and AQT XX support angles from 0 to π/2 radians. AQT PRX supports a rotation
-angle from 0 to π and a phase from 0 to 2π. All ranges include their bounds. For
-other operations, the query returns `QDMI_ERROR_NOTSUPPORTED` and clients treat
-their numeric parameters as unrestricted.
+ZZ supports angles from −π/2 to π/2 radians, and AQT XX from 0 to π/2. AQT PRX
+supports a rotation angle from 0 to π and a phase from 0 to 2π. All ranges
+include their bounds. For other operations, the query returns
+`QDMI_ERROR_NOTSUPPORTED` and clients treat their numeric parameters as
+unrestricted.
 
 | Property                                         | Meaning                                                 |
 | ------------------------------------------------ | ------------------------------------------------------- |

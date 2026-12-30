@@ -24,6 +24,9 @@ releases may include breaking changes.
 
 ### Fixed
 
+- 🐛 Report that ZZ on IonQ devices also supports angles from −π/2 to 0.
+  Compiled programs with negative angles need fewer gates ([#403])
+  ([**@burgholzer**])
 - 🐛 Report the angles that PRX and XX support on AQT devices. Compiled programs
   could contain angles that Amazon Braket rejects ([#403]) ([**@burgholzer**])
 - ⚡ Start prefetching ProgramSet results when a foreground status check
