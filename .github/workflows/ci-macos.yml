@@ -25,13 +25,11 @@ jobs:
             ".github/workflows/ci-macos.yml",
             ".github/workflows/live-tests.yml"
           ],
-          "cd": [
+          "python-tests": [
             ".github/workflows/ci-macos.yml",
-            "pyproject.toml",
-            "test/python/test_init.py",
-            "test/python/test_main.py",
-            "test/python/test_mqt_core.py"
-          ]
+            ".github/workflows/live-tests.yml"
+          ],
+          "cd": [".github/workflows/ci-macos.yml"]
         }
     permissions:
       pull-requests: read
@@ -65,6 +63,18 @@ jobs:
     uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-cpp-install-tests.yml@13350d1839a72acdcc87c1b12a9239faf5899b5d # v3.1.2
     with:
       runs-on: macos-26
+    permissions:
+      contents: read
+
+  python-tests-macos:
+    name: 🐍 Test 🍎 (advisory)
+    needs: change-detection-macos
+    if: fromJSON(needs.change-detection-macos.outputs.run-python-tests)
+    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-python-tests.yml@13350d1839a72acdcc87c1b12a9239faf5899b5d # v3.1.2
+    with:
+      runs-on: macos-26
+      sessions: '["tests", "minimums"]'
+      draft-sessions: '["tests-3.14", "tests-3.15", "minimums-3.15"]'
     permissions:
       contents: read
 
