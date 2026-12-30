@@ -1682,33 +1682,28 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::queryOperationProperty(
     return QDMI_ERROR_INVALIDARGUMENT;
   }
 
-  if (architecture->provider == "Rigetti" && operation->name_ == "rx") {
+  if (prop == QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN) {
     constexpr auto pi = std::numbers::pi;
-    constexpr std::array domain{
+    static constexpr std::array RX{
         -pi, -pi, -pi / 2, -pi / 2, pi / 2, pi / 2, pi, pi,
     };
-    ADD_LIST_PROPERTY(QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN, double, domain,
-                      prop, size, value, sizeRet)
-  }
-
-  // Braket rejects tasks for AQT with other angles in a verbatim box.
-  if (architecture->provider == "AQT" && operation->name_ == "prx") {
-    constexpr std::array domain{
-        0.0,
-        std::numbers::pi,
-        0.0,
-        2 * std::numbers::pi,
-    };
-    ADD_LIST_PROPERTY(QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN, double, domain,
-                      prop, size, value, sizeRet)
-  }
-
-  const bool isIonqZz =
-      architecture->provider == "IonQ" && operation->name_ == "zz";
-  if (isIonqZz ||
-      (architecture->provider == "AQT" && operation->name_ == "xx")) {
-    constexpr auto max = std::numbers::pi / 2;
-    const std::array domain{isIonqZz ? -max : 0.0, max};
+    static constexpr std::array PRX{0.0, pi, 0.0, 2 * pi};
+    static constexpr std::array XX{0.0, pi / 2};
+    static constexpr std::array ZZ{-pi / 2, pi / 2};
+    std::span<const double> domain;
+    const auto& provider = architecture->provider;
+    const auto& name = operation->name_;
+    if (provider == "Rigetti" && name == "rx") {
+      domain = RX;
+    } else if (provider == "AQT" && name == "prx") {
+      domain = PRX;
+    } else if (provider == "AQT" && name == "xx") {
+      domain = XX;
+    } else if (provider == "IonQ" && name == "zz") {
+      domain = ZZ;
+    } else {
+      return QDMI_ERROR_NOTSUPPORTED;
+    }
     ADD_LIST_PROPERTY(QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN, double, domain,
                       prop, size, value, sizeRet)
   }

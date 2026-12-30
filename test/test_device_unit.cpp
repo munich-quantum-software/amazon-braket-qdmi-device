@@ -3542,66 +3542,47 @@ TEST_F(AmazonBraketQDMILocalJobTest, ReportsDeviceWideCalibration) {
   }
 }
 
-TEST_F(AmazonBraketQDMILocalJobTest, RigettiRxParameterDomain) {
-  ParsedDeviceProperties properties;
-  ASSERT_EQ(GateModelCapabilityParser::parseProperties(
-                Aws::Braket::Model::DeviceType::QPU,
-                std::string{amazon::braket::qdmi::test::RIGETTI_ANKAA_3},
-                properties),
-            QDMI_SUCCESS);
-  const auto architecture =
-      installParsedArchitecture(session, std::move(properties));
-  architecture->provider = "Rigetti";
-  for (auto* operation : architecture->operationsPtr) {
-    std::array<double, 8> domain{};
-    const auto domainStatus =
-        AMAZON_BRAKET_QDMI_device_session_query_operation_property(
-            session, operation, 0, nullptr, 0, nullptr,
-            QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN, sizeof(domain),
-            domain.data(), nullptr);
-    if (operation->name_ != "rx") {
-      EXPECT_EQ(domainStatus, QDMI_ERROR_NOTSUPPORTED);
-      continue;
-    }
-    ASSERT_EQ(domainStatus, QDMI_SUCCESS);
-    constexpr auto pi = std::numbers::pi;
-    EXPECT_EQ(domain,
-              (std::array{-pi, -pi, -pi / 2, -pi / 2, pi / 2, pi / 2, pi, pi}));
-  }
-}
-
-TEST_F(AmazonBraketQDMILocalJobTest, AqtParameterDomains) {
-  ParsedDeviceProperties properties;
-  ASSERT_EQ(GateModelCapabilityParser::parseProperties(
-                Aws::Braket::Model::DeviceType::QPU,
-                std::string{amazon::braket::qdmi::test::AQT_IBEX_Q1},
-                properties),
-            QDMI_SUCCESS);
-  const auto architecture =
-      installParsedArchitecture(session, std::move(properties));
-  architecture->provider = "AQT";
-  constexpr auto pi = std::numbers::pi;
-  for (const auto& [name, expected] :
-       std::vector<std::pair<const char*, std::vector<double>>>{
-           {"prx", {0.0, pi, 0.0, 2 * pi}},
-           {"xx", {0.0, pi / 2}},
-       }) {
-    SCOPED_TRACE(name);
-    std::vector<double> domain(expected.size());
-    size_t size = 0;
-    ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_query_operation_property(
-                  session, architecture->operationsMap.at(name), 0, nullptr, 0,
-                  nullptr, QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN,
-                  domain.size() * sizeof(double), domain.data(), &size),
+TEST_F(AmazonBraketQDMILocalJobTest, NativeParameterDomains) {
+  using namespace amazon::braket::qdmi::test;
+  using Domains = std::map<std::string, std::vector<double>>;
+  const auto check = [this](std::string_view fixture, const char* provider,
+                            Domains domains) {
+    ParsedDeviceProperties properties;
+    ASSERT_EQ(GateModelCapabilityParser::parseProperties(
+                  Aws::Braket::Model::DeviceType::QPU, std::string{fixture},
+                  properties),
               QDMI_SUCCESS);
-    EXPECT_EQ(size, expected.size() * sizeof(double));
-    EXPECT_EQ(domain, expected);
-  }
-  EXPECT_EQ(AMAZON_BRAKET_QDMI_device_session_query_operation_property(
-                session, architecture->operationsMap.at("rz"), 0, nullptr, 0,
-                nullptr, QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN, 0, nullptr,
-                nullptr),
-            QDMI_ERROR_NOTSUPPORTED);
+    const auto architecture =
+        installParsedArchitecture(session, std::move(properties));
+    architecture->provider = provider;
+    for (auto* operation : architecture->operationsPtr) {
+      SCOPED_TRACE(operation->name_);
+      std::array<double, 8> domain{};
+      size_t size = 0;
+      const auto status =
+          AMAZON_BRAKET_QDMI_device_session_query_operation_property(
+              session, operation, 0, nullptr, 0, nullptr,
+              QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN, sizeof(domain),
+              domain.data(), &size);
+      const auto expected = domains.find(operation->name_);
+      if (expected == domains.end()) {
+        EXPECT_EQ(status, QDMI_ERROR_NOTSUPPORTED);
+        continue;
+      }
+      ASSERT_EQ(status, QDMI_SUCCESS);
+      ASSERT_EQ(size, expected->second.size() * sizeof(double));
+      EXPECT_TRUE(std::ranges::equal(
+          expected->second, std::span{domain}.first(expected->second.size())));
+      domains.erase(expected);
+    }
+    EXPECT_TRUE(domains.empty());
+  };
+  constexpr auto pi = std::numbers::pi;
+  check(RIGETTI_ANKAA_3, "Rigetti",
+        {{"rx", {-pi, -pi, -pi / 2, -pi / 2, pi / 2, pi / 2, pi, pi}}});
+  check(AQT_IBEX_Q1, "AQT",
+        {{"prx", {0.0, pi, 0.0, 2 * pi}}, {"xx", {0.0, pi / 2}}});
+  check(IONQ_FORTE, "IonQ", {{"zz", {-pi / 2, pi / 2}}});
 }
 
 TEST(DeviceParserOfflineTest, AssignsDeterministicNonnumericSiteIndices) {
@@ -4538,14 +4519,6 @@ TEST_F(AmazonBraketQDMINativeJobTest, WrapsUppercaseIonQNativeCapabilities) {
   architecture->deviceType = Aws::Braket::Model::DeviceType::QPU;
   architecture->supportPhysicalQubits = true;
   architecture->supportVerbatim = true;
-  auto* const zz = architecture->operationsMap.at("zz");
-  std::array<double, 2> domain{};
-  ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_query_operation_property(
-                session, zz, 0, nullptr, 0, nullptr,
-                QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN, sizeof(domain),
-                domain.data(), nullptr),
-            QDMI_SUCCESS);
-  EXPECT_EQ(domain, (std::array{-std::numbers::pi / 2, std::numbers::pi / 2}));
   auto client = std::make_unique<StubBraketClient>(
       Aws::Braket::Model::GetQuantumTaskResult{});
   const auto* observed = client.get();
