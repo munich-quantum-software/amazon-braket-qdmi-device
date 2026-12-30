@@ -41,11 +41,17 @@ eight-worker pools for submission and result prefetch; these limit local HTTP
 requests, not remote running tasks. Foreground reads use prefetched results when
 available and can fetch results without waiting for the prefetch queue.
 
-When several calls to `device_job_wait(job, 0)` in a session wait for more than
-two seconds on queued or running tasks, one keeps checking every 160 ms. The
-others check every 500 ms and can resume fast polling as soon as the fast waiter
-returns. Short waits and waits with a timeout keep the 160 ms interval. Explicit
-status checks still query Braket directly.
+An unbounded `device_job_wait(job, 0)` polls every 160 ms for the first two
+seconds of queueing or execution. After that, queued ProgramSets poll every 500
+ms. Other tasks share one fast polling slot per session. Its holder checks every
+160 ms, and the others check every 500 ms until the slot becomes available.
+Timed waits keep the 160 ms interval. Explicit status checks query Braket
+directly.
+
+When a background check returns `QUEUED` for a ProgramSet, the worker waits at
+least 500 ms before checking its status again. If a ProgramSet finishes between
+checks without the device observing `RUNNING`, it may take longer to detect
+completion.
 
 For submitted ProgramSets, the device can start downloading results while Braket
 reports `RUNNING`. This uses S3 listing requests when the caller has

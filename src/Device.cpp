@@ -2419,10 +2419,13 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::refreshStatus(
   const auto result =
       updateFromTask(outcome.GetResult(), status, queuePosition);
   if (result == QDMI_SUCCESS) {
-    // Let the waiter refresh status while the timer keeps scanning S3.
+    // Leave polls to an active waiter. Without one, skip the next timer
+    // tick while a ProgramSet is queued and has no results to prefetch.
+    const bool backoff =
+        (poll == Poll::WAIT && !timed) ||
+        (prefetch && programSet_ && *status == QDMI_JOB_STATUS_QUEUED);
     nextPoll_ =
-        WaitClock::now() +
-        (poll == Poll::WAIT && !timed ? BACKGROUND_INTERVAL : POLL_INTERVAL);
+        WaitClock::now() + (backoff ? BACKGROUND_INTERVAL : POLL_INTERVAL);
     if (prefetch) {
       pollAgain_.store(*status == QDMI_JOB_STATUS_QUEUED ||
                        *status == QDMI_JOB_STATUS_RUNNING ||
