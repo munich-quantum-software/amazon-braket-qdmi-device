@@ -3528,6 +3528,11 @@ TEST_F(AmazonBraketQDMILocalJobTest, ReportsDeviceWideCalibration) {
               QDMI_SUCCESS);
     EXPECT_EQ(duration, expectedDuration);
   }
+  EXPECT_EQ(query("xx", QDMI_OPERATION_PROPERTY_FIDELITY, {sites[0]}, fidelity),
+            QDMI_ERROR_NOTSUPPORTED);
+  EXPECT_EQ(query("xx", QDMI_OPERATION_PROPERTY_DURATION, {sites[0], sites[0]},
+                  duration),
+            QDMI_ERROR_NOTSUPPORTED);
   // RZ is virtual, and CNOT is not native.
   for (const auto* name : {"rz", "cnot"}) {
     EXPECT_EQ(query(name, QDMI_OPERATION_PROPERTY_FIDELITY, {}, fidelity),

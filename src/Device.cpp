@@ -1750,6 +1750,10 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::queryOperationProperty(
     }
   }
 
+  if (sites != nullptr &&
+      (numSites != arity || (numSites == 2 && sites[0] == sites[1]))) {
+    return QDMI_ERROR_NOTSUPPORTED;
+  }
   if (prop == QDMI_OPERATION_PROPERTY_FIDELITY && sites != nullptr) {
     const auto fidelity = std::ranges::find_if(
         operation->siteFidelities_, [numSites, sites](const auto& candidate) {
