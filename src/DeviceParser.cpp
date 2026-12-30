@@ -22,8 +22,8 @@
  * @brief Implementation of the common gate-model capability parser.
  *
  * The common Amazon Braket paradigm and OpenQASM schemas define sites,
- * connectivity, native operations, and executable operations. Optional
- * provider enrichers add calibration data without changing that pipeline.
+ * connectivity, native operations, and executable operations. The standardized
+ * schema adds calibration data for all providers.
  */
 
 #include "amazon-braket-qdmi-device/DeviceParser.hpp"
@@ -321,14 +321,44 @@ struct SiteNameLess {
   }
 };
 
-auto secondsToNanoseconds(const double seconds) -> std::optional<uint64_t> {
-  constexpr double nanosecondsPerSecond = 1'000'000'000.0;
-  const double nanoseconds = seconds * nanosecondsPerSecond;
+auto isNumber(const Aws::Utils::Json::JsonView& field) -> bool {
+  return field.IsFloatingPointType() || field.IsIntegerType();
+}
+
+/// Read a positive `{"value": ..., "unit": ...}` duration.
+auto readNanoseconds(const Aws::Utils::Json::JsonView& object, const char* key)
+    -> std::optional<uint64_t> {
+  if (!object.ValueExists(key)) {
+    return std::nullopt;
+  }
+  const auto field = object.GetObject(key);
+  if (!field.ValueExists("value") || !isNumber(field.GetObject("value")) ||
+      !field.ValueExists("unit")) {
+    return std::nullopt;
+  }
+  const auto unit = field.GetString("unit");
+  double scale = 0.0;
+  if (unit == "s" || unit == "S") {
+    scale = 1e9;
+  } else if (unit == "us") {
+    scale = 1e3;
+  }
+  const double nanoseconds = field.GetDouble("value") * scale;
   if (!std::isfinite(nanoseconds) || nanoseconds <= 0.0 ||
       nanoseconds > static_cast<double>(std::numeric_limits<uint64_t>::max())) {
     return std::nullopt;
   }
   return static_cast<uint64_t>(std::llround(nanoseconds));
+}
+
+auto readFidelity(const Aws::Utils::Json::JsonView& entry)
+    -> std::optional<double> {
+  if (!entry.ValueExists("fidelity") ||
+      !isNumber(entry.GetObject("fidelity"))) {
+    return std::nullopt;
+  }
+  const auto value = entry.GetDouble("fidelity");
+  return value >= 0.0 && value <= 1.0 ? std::optional{value} : std::nullopt;
 }
 
 auto getOperationSignature(const std::string& operationName)
@@ -628,14 +658,14 @@ auto GateModelCapabilityParser::parseOperations(
   appendView(nativeNames, properties.operationsPtr);
   appendView(supportedNames, properties.supportedOperationsPtr);
 
-  parseOperationFidelities(propertiesJson, properties);
+  parseCalibration(propertiesJson, properties);
   return QDMI_SUCCESS;
 }
 
 auto GateModelCapabilityParser::parseProperties(
     const Aws::Braket::Model::DeviceType deviceType,
-    const std::string& propertiesJsonStr,
-    ParsedDeviceProperties& properties) const -> int {
+    const std::string& propertiesJsonStr, ParsedDeviceProperties& properties)
+    -> int {
   if (deviceType != Aws::Braket::Model::DeviceType::QPU &&
       deviceType != Aws::Braket::Model::DeviceType::SIMULATOR) {
     std::cerr << "Unsupported non-gate-model Braket device type\n";
@@ -735,19 +765,105 @@ auto GateModelCapabilityParser::parseProperties(
       };
     }
   }
-  for (const auto& enrich : calibrationEnrichers_) {
-    enrich(propertiesJson, properties);
-  }
   return QDMI_SUCCESS;
 }
 
-auto GateModelCapabilityParser::parseOperationFidelities(
+auto GateModelCapabilityParser::parseCalibration(
     const Aws::Utils::Json::JsonView& propertiesJson,
     ParsedDeviceProperties& properties) -> void {
   if (!propertiesJson.ValueExists("standardized")) {
     return;
   }
   const auto standardized = propertiesJson.GetObject("standardized");
+
+  // Providers report one value for all single-qubit gates. It applies to the
+  // native pulses. RZ is virtual, and conditional gates have their own errors.
+  auto* const measure = properties.operationsMap.at("measure");
+  std::vector<AMAZON_BRAKET_QDMI_Operation_impl_d*> pulses;
+  std::vector<AMAZON_BRAKET_QDMI_Operation_impl_d*> entanglers;
+  for (auto* const operation : properties.operationsPtr) {
+    const auto& name = operation->name_;
+    if (name == "rx" || name == "prx" || name == "gpi" || name == "gpi2") {
+      pulses.push_back(operation);
+    } else if (operation->numQubits_ == 2) {
+      entanglers.push_back(operation);
+    }
+  }
+
+  // Trapped-ion devices report averages over the whole device.
+  const auto setAverages = [&standardized](const auto& operations,
+                                           const char* fidelityKey,
+                                           const char* durationKey) {
+    std::optional<double> fidelity;
+    if (standardized.ValueExists(fidelityKey)) {
+      const auto entries = standardized.GetArray(fidelityKey);
+      if (entries.GetLength() == 1) {
+        fidelity = readFidelity(entries[0]);
+      }
+    }
+    const auto duration = readNanoseconds(standardized, durationKey);
+    for (auto* const operation : operations) {
+      operation->fidelity_ = fidelity;
+      operation->duration_ = duration;
+    }
+  };
+  setAverages(pulses, "singleQubitFidelity", "singleQubitGateDuration");
+  setAverages(entanglers, "twoQubitGateFidelity", "twoQubitGateDuration");
+  setAverages(std::array{measure}, "readoutFidelity", "readoutDuration");
+  const auto t1 = readNanoseconds(standardized, "T1");
+  const auto t2 = readNanoseconds(standardized, "T2");
+  for (auto* const site : properties.sitesPtr) {
+    site->t1_ = t1;
+    site->t2_ = t2;
+  }
+
+  if (standardized.ValueExists("oneQubitProperties")) {
+    const auto oneQubitProperties =
+        standardized.GetObject("oneQubitProperties");
+    for (const auto& [name, siteData] : oneQubitProperties.GetAllObjects()) {
+      const auto found = properties.sitesMap.find(name);
+      if (found == properties.sitesMap.end()) {
+        continue;
+      }
+      auto* const site = found->second;
+      if (siteData.ValueExists("T1")) {
+        site->t1_ = readNanoseconds(siteData, "T1");
+      }
+      if (siteData.ValueExists("T2")) {
+        site->t2_ = readNanoseconds(siteData, "T2");
+      }
+      if (!siteData.ValueExists("oneQubitFidelity")) {
+        continue;
+      }
+      std::map<std::string, double> fidelities;
+      const auto entries = siteData.GetArray("oneQubitFidelity");
+      for (size_t i = 0; i < entries.GetLength(); ++i) {
+        const auto fidelity = readFidelity(entries[i]);
+        if (fidelity && entries[i].ValueExists("fidelityType")) {
+          fidelities.emplace(
+              entries[i].GetObject("fidelityType").GetString("name"),
+              *fidelity);
+        }
+      }
+      if (const auto readout = fidelities.find("READOUT");
+          readout != fidelities.end()) {
+        measure->siteFidelities_.push_back(
+            {.sites = {site}, .value = readout->second});
+      }
+      // Circuits drive qubits in parallel, so prefer the simultaneous result.
+      auto gate = fidelities.find("SIMULTANEOUS_RANDOMIZED_BENCHMARKING");
+      if (gate == fidelities.end()) {
+        gate = fidelities.find("RANDOMIZED_BENCHMARKING");
+      }
+      if (gate != fidelities.end()) {
+        for (auto* const operation : pulses) {
+          operation->siteFidelities_.push_back(
+              {.sites = {site}, .value = gate->second});
+        }
+      }
+    }
+  }
+
   if (!standardized.ValueExists("twoQubitProperties")) {
     return;
   }
@@ -767,8 +883,8 @@ auto GateModelCapabilityParser::parseOperationFidelities(
     const auto fidelities = siteData.GetArray("twoQubitGateFidelity");
     for (size_t i = 0; i < fidelities.GetLength(); ++i) {
       const auto fidelity = fidelities[i].AsObject();
-      if (!fidelity.ValueExists("gateName") ||
-          !fidelity.ValueExists("fidelity")) {
+      const auto value = readFidelity(fidelity);
+      if (!fidelity.ValueExists("gateName") || !value) {
         continue;
       }
       std::string gateName = fidelity.GetString("gateName");
@@ -801,65 +917,13 @@ auto GateModelCapabilityParser::parseOperationFidelities(
         continue;
       }
 
-      const auto value = fidelity.GetDouble("fidelity");
       operation->second->siteFidelities_.push_back(
-          {.sites = {firstSite->second, secondSite->second}, .value = value});
+          {.sites = {firstSite->second, secondSite->second}, .value = *value});
       if (!directed && firstSite->second != secondSite->second) {
-        operation->second->siteFidelities_.push_back(
-            {.sites = {secondSite->second, firstSite->second}, .value = value});
-      }
-    }
-  }
-}
-
-auto GateModelCapabilityParser::enrichIqmCalibration(
-    const Aws::Utils::Json::JsonView& propertiesJson,
-    ParsedDeviceProperties& properties) -> void {
-  if (!propertiesJson.ValueExists("provider")) {
-    return;
-  }
-  const auto providerObj = propertiesJson.GetObject("provider");
-  if (!providerObj.ValueExists("properties")) {
-    return;
-  }
-  const auto propsObj = providerObj.GetObject("properties");
-  if (!propsObj.ValueExists("one_qubit")) {
-    return;
-  }
-  const auto oneQubit = propsObj.GetObject("one_qubit");
-
-  for (const auto& entry : oneQubit.GetAllObjects()) {
-    const std::string& qubitId = entry.first;
-    const auto it = properties.sitesMap.find(qubitId);
-    if (it == properties.sitesMap.end()) {
-      continue;
-    }
-    auto* site = it->second;
-    const auto& qubitData = entry.second;
-    if (qubitData.ValueExists("T1")) {
-      site->t1_ = secondsToNanoseconds(qubitData.GetDouble("T1"));
-    }
-    if (qubitData.ValueExists("T2")) {
-      site->t2_ = secondsToNanoseconds(qubitData.GetDouble("T2"));
-    }
-    // Use simultaneous single-qubit RB as an estimate for native IQM PRX.
-    for (const auto& [gate, metric] : {
-             std::pair{"prx", "f1Q_simultaneous_RB"},
-             std::pair{"measure", "fRO"},
-         }) {
-      const auto operation = properties.operationsMap.find(gate);
-      if (operation == properties.operationsMap.end() ||
-          !qubitData.ValueExists(metric)) {
-        continue;
-      }
-      const auto field = qubitData.GetObject(metric);
-      if (!field.IsFloatingPointType() && !field.IsIntegerType()) {
-        continue;
-      }
-      const auto value = field.AsDouble();
-      if (value >= 0.0 && value <= 1.0) {
-        operation->second->siteFidelities_.push_back(
-            {.sites = {site}, .value = value});
+        operation->second->siteFidelities_.push_back({
+            .sites = {secondSite->second, firstSite->second},
+            .value = *value,
+        });
       }
     }
   }

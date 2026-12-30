@@ -33,7 +33,6 @@ class JsonView;
 } // namespace Json
 } // namespace Utils
 } // namespace Aws
-#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -65,6 +64,8 @@ struct AMAZON_BRAKET_QDMI_Operation_impl_d {
   std::optional<size_t> numQubits_;
   std::optional<size_t> numParams_;
   std::vector<SiteFidelity> siteFidelities_;
+  std::optional<double> fidelity_;   ///< Device average without site data
+  std::optional<uint64_t> duration_; ///< Duration in nanoseconds
 };
 
 /// Native ProgramSet limits advertised by the device.
@@ -129,13 +130,6 @@ auto parseMeasurementResults(const Aws::Utils::Json::JsonView& result,
  */
 class GateModelCapabilityParser final {
 public:
-  using CalibrationEnricher = std::function<void(
-      const Aws::Utils::Json::JsonView&, ParsedDeviceProperties&)>;
-
-  explicit GateModelCapabilityParser(
-      std::vector<CalibrationEnricher> calibrationEnrichers = {})
-      : calibrationEnrichers_(std::move(calibrationEnrichers)) {}
-
   /**
    * @brief Parse a gate-model capability document.
    *
@@ -144,14 +138,9 @@ public:
    * the OpenQASM list for both views because they do not publish a hardware
    * native gate set.
    */
-  auto parseProperties(Aws::Braket::Model::DeviceType deviceType,
-                       const std::string& propertiesJson,
-                       ParsedDeviceProperties& properties) const -> int;
-
-  /// Add IQM coherence times, PRX and readout fidelities when available.
-  static auto
-  enrichIqmCalibration(const Aws::Utils::Json::JsonView& propertiesJson,
-                       ParsedDeviceProperties& properties) -> void;
+  static auto parseProperties(Aws::Braket::Model::DeviceType deviceType,
+                              const std::string& propertiesJson,
+                              ParsedDeviceProperties& properties) -> int;
 
 private:
   static auto parseQubitCount(const Aws::Utils::Json::JsonView& propertiesJson,
@@ -163,8 +152,7 @@ private:
   static auto parseOperations(Aws::Braket::Model::DeviceType deviceType,
                               const Aws::Utils::Json::JsonView& propertiesJson,
                               ParsedDeviceProperties& properties) -> int;
-  static auto
-  parseOperationFidelities(const Aws::Utils::Json::JsonView& propertiesJson,
-                           ParsedDeviceProperties& properties) -> void;
-  std::vector<CalibrationEnricher> calibrationEnrichers_;
+  /// Read coherence times, fidelities, and durations from `standardized`.
+  static auto parseCalibration(const Aws::Utils::Json::JsonView& propertiesJson,
+                               ParsedDeviceProperties& properties) -> void;
 };

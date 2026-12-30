@@ -10,6 +10,11 @@ releases may include breaking changes.
 
 ## [Unreleased]
 
+### Added
+
+- ✨ Expose fidelities and coherence times for AQT, IonQ, and Rigetti devices,
+  and gate and readout durations for AQT and IonQ ([#403]) ([**@burgholzer**])
+
 ### Changed
 
 - ⚡ Reduce `GetQuantumTask` requests when waiting for several long-running
@@ -380,6 +385,7 @@ _This is the initial release of the `amazon-braket-qdmi-device` project._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#403]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/403
 [#402]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/402
 [#401]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/401
 [#399]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/399

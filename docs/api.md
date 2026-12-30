@@ -68,7 +68,8 @@ parameters as unrestricted.
 | `QDMI_OPERATION_PROPERTY_PARAMETERSNUM`          | Number of scalar OpenQASM arguments, when representable |
 | `QDMI_OPERATION_PROPERTY_SITES`                  | Ordered placements for restricted or calibrated gates   |
 | `QDMI_OPERATION_PROPERTY_ISAPPLICABLEEVERYWHERE` | Whether a local gate supports every ordered site tuple  |
-| `QDMI_OPERATION_PROPERTY_FIDELITY`               | Site-dependent gate fidelity, when reported             |
+| `QDMI_OPERATION_PROPERTY_FIDELITY`               | Gate or readout fidelity, when reported                 |
+| `QDMI_OPERATION_PROPERTY_DURATION`               | Gate or readout duration, when reported                 |
 
 Single-qubit gates and fixed three-qubit gates support every ordered tuple of
 distinct sites of their arity. Two-qubit gates follow the device's connectivity.
@@ -78,11 +79,21 @@ Simulators report universal applicability for their variable-width unitary and
 Kraus operations. Operations with unknown applicability return
 `QDMI_ERROR_NOTSUPPORTED`.
 
-For IQM devices, `QDMI_OPERATION_PROPERTY_FIDELITY` reports the site's readout
-fidelity (`fRO`) for `measure`. For `prx`, it uses the site's simultaneous
-single-qubit randomized benchmarking result (`f1Q_simultaneous_RB`) as an
-estimate across all rotation angles. A missing or invalid value returns
-`QDMI_ERROR_NOTSUPPORTED` for that site.
+Fidelities, durations, and coherence times come from the `standardized` part of
+the Amazon Braket device capabilities:
+
+| Provider | Native single-qubit gates          | Two-qubit gates | `measure` | Durations | T1 and T2 |
+| -------- | ---------------------------------- | --------------- | --------- | --------- | --------- |
+| AQT      | Per site for `prx`, or the average | Average         | Average   | Yes       | One value |
+| IonQ     | Average for `gpi` and `gpi2`       | Average         | Average   | Yes       | One value |
+| IQM      | Per site for `prx`                 | Per site pair   | Per site  | No        | Per site  |
+| Rigetti  | Per site for `rx`                  | Per site pair   | Per site  | No        | Per site  |
+
+Single-qubit fidelities are randomized benchmarking results and serve as an
+estimate for all rotation angles. If a device reports both kinds, the driver
+uses the simultaneous result. Query an average with or without sites. `rz` is a
+virtual gate and has no calibration data. A missing or invalid value returns
+`QDMI_ERROR_NOTSUPPORTED`.
 
 ## Job properties
 

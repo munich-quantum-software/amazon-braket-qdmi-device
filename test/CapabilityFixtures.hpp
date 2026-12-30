@@ -35,7 +35,20 @@ constexpr std::string_view AQT_IBEX_Q1 = R"({
   },
   "action": {"braket.ir.openqasm.program": {
     "supportedOperations": ["prx", "xx", "rz", "h", "cnot", "swap"]
-  }}
+  }},
+  "standardized": {
+    "T1": {"value": 1.1, "unit": "s"},
+    "T2": {"value": 0.2, "unit": "s"},
+    "singleQubitFidelity": [{"fidelity": 0.998, "unit": "fraction"}],
+    "twoQubitGateFidelity": [{"fidelity": 0.98, "unit": "fraction"}],
+    "readoutFidelity": [{"fidelity": 0.997, "unit": "fraction"}],
+    "singleQubitGateDuration": {"value": 40.0, "unit": "us"},
+    "twoQubitGateDuration": {"value": 300.0, "unit": "us"},
+    "readoutDuration": {"value": 0.0007, "unit": "s"},
+    "oneQubitProperties": {"0": {"oneQubitFidelity": [{
+      "fidelityType": {"name": "RANDOMIZED_BENCHMARKING"}, "fidelity": 0.999
+    }]}}
+  }
 })";
 
 constexpr std::string_view IONQ_FORTE = R"({
@@ -63,17 +76,33 @@ constexpr std::string_view IQM_GARNET = R"({
     "supportPhysicalQubits": true,
     "supportedPragmas": ["verbatim"]
   }},
-  "provider": {"properties": {"one_qubit": {
-    "1": {"T1": 0.00004, "T2": 0.00003, "f1Q_simultaneous_RB": 0.999, "fRO": 0.981},
-    "2": {"T1": 0.00005, "T2": 0.00004, "f1Q_simultaneous_RB": null, "fRO": -1},
-    "5": {"T1": 0.00006, "T2": 0.00005}
-  }}},
-  "standardized": {"twoQubitProperties": {
-    "1-2": {"twoQubitGateFidelity": [{
-      "gateName": "cz", "fidelity": 0.987,
-      "direction": {"control": 1, "target": 2}
-    }]}
-  }}
+  "standardized": {
+    "oneQubitProperties": {
+      "1": {
+        "T1": {"value": 0.00004, "unit": "S"}, "T2": {"value": 0.00003, "unit": "S"},
+        "oneQubitFidelity": [
+          {"fidelityType": {"name": "RANDOMIZED_BENCHMARKING"}, "fidelity": 0.9995},
+          {"fidelityType": {"name": "SIMULTANEOUS_RANDOMIZED_BENCHMARKING"}, "fidelity": 0.999},
+          {"fidelityType": {"name": "READOUT_ERROR_0_TO_1"}, "fidelity": 0.01},
+          {"fidelityType": {"name": "READOUT"}, "fidelity": 0.981}
+        ]
+      },
+      "2": {
+        "T1": {"value": 0.00005, "unit": "S"}, "T2": {"value": 0.00004, "unit": "S"},
+        "oneQubitFidelity": [
+          {"fidelityType": {"name": "SIMULTANEOUS_RANDOMIZED_BENCHMARKING"}, "fidelity": null},
+          {"fidelityType": {"name": "READOUT"}, "fidelity": -1}
+        ]
+      },
+      "5": {"T1": {"value": 0.00006, "unit": "S"}, "T2": {"value": 0.00005, "unit": "S"}}
+    },
+    "twoQubitProperties": {
+      "1-2": {"twoQubitGateFidelity": [{
+        "gateName": "cz", "fidelity": 0.987,
+        "direction": {"control": 1, "target": 2}
+      }]}
+    }
+  }
 })";
 
 constexpr std::string_view RIGETTI_ANKAA_3 = R"({

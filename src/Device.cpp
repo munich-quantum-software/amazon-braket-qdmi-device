@@ -1031,16 +1031,10 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::fetchDeviceArchitecture(
   // Parse session device properties JSON
   const auto& propertiesStr = device.GetDeviceCapabilities();
 
-  std::vector<GateModelCapabilityParser::CalibrationEnricher> enrichers;
-  if (architecture->provider == "IQM") {
-    enrichers.emplace_back(GateModelCapabilityParser::enrichIqmCalibration);
-  }
-  const GateModelCapabilityParser parser{std::move(enrichers)};
-
   // Parse Session Device Properties
   ParsedDeviceProperties properties;
-  const auto status = parser.parseProperties(architecture->deviceType,
-                                             propertiesStr, properties);
+  const auto status = GateModelCapabilityParser::parseProperties(
+      architecture->deviceType, propertiesStr, properties);
   if (status != QDMI_SUCCESS) {
     std::cerr << "Failed to parse session device properties\n";
     return static_cast<QDMI_STATUS>(status);
@@ -1751,6 +1745,14 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::queryOperationProperty(
       ADD_SINGLE_VALUE_PROPERTY(QDMI_OPERATION_PROPERTY_FIDELITY, double,
                                 fidelity->value, prop, size, value, sizeRet)
     }
+  }
+  if (operation->fidelity_) {
+    ADD_SINGLE_VALUE_PROPERTY(QDMI_OPERATION_PROPERTY_FIDELITY, double,
+                              *operation->fidelity_, prop, size, value, sizeRet)
+  }
+  if (operation->duration_) {
+    ADD_SINGLE_VALUE_PROPERTY(QDMI_OPERATION_PROPERTY_DURATION, uint64_t,
+                              *operation->duration_, prop, size, value, sizeRet)
   }
 
   return QDMI_ERROR_NOTSUPPORTED;
