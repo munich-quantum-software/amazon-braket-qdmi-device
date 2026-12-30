@@ -4366,6 +4366,50 @@ protected:
   }
 };
 
+TEST_F(AmazonBraketQDMINativeJobTest, QueuedProgramSetLeavesFastPollingFree) {
+  auto* job = createConfiguredJob(session);
+  ASSERT_NE(job, nullptr);
+  const std::array<const void*, 2> programs{
+      BELL_STATE_PROGRAM,
+      BELL_STATE_PROGRAM,
+  };
+  const std::array sizes{
+      strlen(BELL_STATE_PROGRAM) + 1,
+      strlen(BELL_STATE_PROGRAM) + 1,
+  };
+  ASSERT_EQ(job->setPrograms(QDMI_PROGRAM_FORMAT_QASM3, programs.size(),
+                             sizes.data(), programs.data()),
+            QDMI_SUCCESS);
+
+  WaitState state;
+  state.elapsed = std::chrono::seconds{3};
+  auto functions = makeWaitFunctions(state);
+  functions.checkStatus = [](void* context, QDMI_Job_Status* status,
+                             std::chrono::steady_clock::time_point) {
+    auto& clock = *static_cast<WaitState*>(context);
+    constexpr std::array states{
+        QDMI_JOB_STATUS_QUEUED,
+        QDMI_JOB_STATUS_QUEUED,
+        QDMI_JOB_STATUS_RUNNING,
+        QDMI_JOB_STATUS_DONE,
+    };
+    *status = states.at(clock.checkCalls++);
+    return QDMI_SUCCESS;
+  };
+  functions.waitForTurn = [](void* context,
+                             std::chrono::steady_clock::time_point) {
+    auto& clock = *static_cast<WaitState*>(context);
+    EXPECT_EQ(clock.checkCalls, 3U);
+    EXPECT_EQ(clock.slept, std::chrono::milliseconds{500});
+    clock.elapsed += std::chrono::milliseconds{50};
+  };
+  EXPECT_EQ(AMAZON_BRAKET_QDMI_Device_Job_TestAccess::wait(job, 0, functions),
+            QDMI_SUCCESS);
+  EXPECT_EQ(state.slept, std::chrono::milliseconds{110});
+  EXPECT_EQ(state.sleepCalls, 2U);
+  AMAZON_BRAKET_QDMI_device_job_free(job);
+}
+
 TEST_F(AmazonBraketQDMINativeJobTest, WrapsSingleAndBatchedNativePrograms) {
   std::ifstream fixture(std::string{QDMI_CORE_FIXTURES_DIR} +
                         "/core-native.qasm");
