@@ -1676,8 +1676,8 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::queryOperationProperty(
       (sites != nullptr &&
        std::ranges::any_of(
            std::span{sites, numSites}, [&architecture](const auto* site) {
-             return std::ranges::find(architecture->sitesPtr, site) ==
-                    architecture->sitesPtr.end();
+             const auto& valid = architecture->sitesPtr;
+             return std::find(valid.begin(), valid.end(), site) == valid.end();
            }))) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
@@ -1750,15 +1750,11 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::queryOperationProperty(
     return QDMI_ERROR_NOTSUPPORTED;
   }
   if (prop == QDMI_OPERATION_PROPERTY_FIDELITY && sites != nullptr) {
-    const auto fidelity = std::ranges::find_if(
-        operation->siteFidelities_, [numSites, sites](const auto& candidate) {
-          return candidate.sites.size() == numSites &&
-                 std::ranges::equal(candidate.sites,
-                                    std::span(sites, numSites));
-        });
+    const auto fidelity = operation->siteFidelities_.find(
+        {sites[0]->id_, sites[numSites - 1]->id_});
     if (fidelity != operation->siteFidelities_.end()) {
       ADD_SINGLE_VALUE_PROPERTY(QDMI_OPERATION_PROPERTY_FIDELITY, double,
-                                fidelity->value, prop, size, value, sizeRet)
+                                fidelity->second, prop, size, value, sizeRet)
     }
   }
   if (operation->fidelity_) {

@@ -33,6 +33,7 @@ class JsonView;
 } // namespace Json
 } // namespace Utils
 } // namespace Aws
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -55,15 +56,11 @@ struct AMAZON_BRAKET_QDMI_Site_impl_d {
  * @brief Operation implementation structure.
  */
 struct AMAZON_BRAKET_QDMI_Operation_impl_d {
-  struct SiteFidelity {
-    std::vector<AMAZON_BRAKET_QDMI_Site_impl_d*> sites;
-    double value = 0.0;
-  };
-
   std::string name_;
   std::optional<size_t> numQubits_;
   std::optional<size_t> numParams_;
-  std::vector<SiteFidelity> siteFidelities_;
+  /// Ordered physical indices. Single-site entries use the same index twice.
+  std::map<std::pair<size_t, size_t>, double> siteFidelities_;
   std::optional<double> fidelity_;   ///< Device average without site data
   std::optional<uint64_t> duration_; ///< Duration in nanoseconds
 };

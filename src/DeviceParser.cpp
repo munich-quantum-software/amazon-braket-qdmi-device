@@ -838,6 +838,7 @@ auto GateModelCapabilityParser::parseCalibration(
     if (data.ValueExists("T2")) {
       site->t2_ = readNanoseconds(data, "T2");
     }
+    const std::pair locus{site->id_, site->id_};
     std::optional<double> gate;
     const auto entries = fidelityEntries(data, "oneQubitFidelity");
     for (size_t i = 0; i < entries.GetLength(); ++i) {
@@ -848,8 +849,7 @@ auto GateModelCapabilityParser::parseCalibration(
       }
       const auto kind = type.GetString("name");
       if (kind == "READOUT") {
-        measure->siteFidelities_.push_back(
-            {.sites = {site}, .value = *fidelity});
+        measure->siteFidelities_.try_emplace(locus, *fidelity);
       } else if (kind == "SIMULTANEOUS_RANDOMIZED_BENCHMARKING" ||
                  (!gate && kind == "RANDOMIZED_BENCHMARKING")) {
         // Prefer the simultaneous result for parallel circuits.
@@ -858,7 +858,7 @@ auto GateModelCapabilityParser::parseCalibration(
     }
     if (gate) {
       for (auto* const operation : pulses) {
-        operation->siteFidelities_.push_back({.sites = {site}, .value = *gate});
+        operation->siteFidelities_.try_emplace(locus, *gate);
       }
     }
   }
@@ -905,13 +905,12 @@ auto GateModelCapabilityParser::parseCalibration(
         continue;
       }
 
-      operation->second->siteFidelities_.push_back(
-          {.sites = {firstSite->second, secondSite->second}, .value = *value});
-      if (!directed && firstSite->second != secondSite->second) {
-        operation->second->siteFidelities_.push_back({
-            .sites = {secondSite->second, firstSite->second},
-            .value = *value,
-        });
+      auto& overrides = operation->second->siteFidelities_;
+      const auto from = firstSite->second->id_;
+      const auto to = secondSite->second->id_;
+      overrides.try_emplace({from, to}, *value);
+      if (!directed) {
+        overrides.try_emplace({to, from}, *value);
       }
     }
   }
