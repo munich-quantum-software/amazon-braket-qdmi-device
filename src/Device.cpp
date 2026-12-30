@@ -1432,8 +1432,9 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::pollPendingJobs(
   // One session timer keeps idle polls off the result workers.
   std::condition_variable_any timer;
   std::unique_lock lock(jobsMutex_);
-  while (!timer.wait_for(lock, stop, std::chrono::milliseconds{500},
-                         [&stop] { return stop.stop_requested(); })) {
+  while (!timer.wait_for(
+      lock, stop, AMAZON_BRAKET_QDMI_Device_Job_impl_d::BACKGROUND_INTERVAL,
+      [&stop] { return stop.stop_requested(); })) {
     for (const auto& entry : jobs_) {
       if (entry.first->pollAgain_.exchange(false)) {
         entry.first->startPrefetch();
@@ -1494,8 +1495,8 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::startPrefetch(
   enqueue([this, programIndex] {
     QDMI_Job_Status status = QDMI_JOB_STATUS_SUBMITTED;
     if (!programIndex &&
-        refreshStatus(&status, nullptr, WaitClock::time_point::max(), true) !=
-            QDMI_SUCCESS) {
+        refreshStatus(&status, nullptr, WaitClock::time_point::max(),
+                      Poll::PREFETCH) != QDMI_SUCCESS) {
       return;
     }
     if (programSet_ && status == QDMI_JOB_STATUS_RUNNING) {
@@ -2331,8 +2332,8 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::check(QDMI_Job_Status* status) const
 
 auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::refreshStatus(
     QDMI_Job_Status* status, std::optional<size_t>* queuePosition,
-    const WaitClock::time_point deadline, const bool prefetch) const
-    -> QDMI_STATUS try {
+    const WaitClock::time_point deadline, const Poll poll) const -> QDMI_STATUS
+    try {
   if (status == nullptr) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
@@ -2343,6 +2344,7 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::refreshStatus(
 
   // Serialize polls with prefetch without letting it extend a finite wait.
   const bool timed = deadline != WaitClock::time_point::max();
+  const bool prefetch = poll == Poll::PREFETCH;
   std::unique_lock statusLock(statusMutex_, std::defer_lock);
   if (prefetch) {
     // Leave status requests to an active foreground waiter.
@@ -2404,11 +2406,18 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::refreshStatus(
   const auto result =
       updateFromTask(outcome.GetResult(), status, queuePosition);
   if (result == QDMI_SUCCESS) {
-    nextPoll_ = WaitClock::now() + POLL_INTERVAL;
+    // Let the waiter refresh status while the timer keeps scanning S3.
+    nextPoll_ =
+        WaitClock::now() +
+        (poll == Poll::WAIT && !timed ? BACKGROUND_INTERVAL : POLL_INTERVAL);
     if (prefetch) {
       pollAgain_.store(*status == QDMI_JOB_STATUS_QUEUED ||
                        *status == QDMI_JOB_STATUS_RUNNING ||
                        *status == QDMI_JOB_STATUS_SUBMITTED);
+    } else if (*status == QDMI_JOB_STATUS_RUNNING && current != *status &&
+               programSet_ && pollAgain_.load()) {
+      // Start the first scan now and leave the timer armed for later results.
+      enqueue([this] { scanResults(false); });
     } else if (*status == QDMI_JOB_STATUS_DONE && pollAgain_.exchange(false)) {
       startPrefetch(0);
     }
@@ -2422,7 +2431,11 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::wait(const size_t timeout) const
     -> QDMI_STATUS try {
   struct WaitContext {
     const AMAZON_BRAKET_QDMI_Device_Job_impl_d* job;
-  } context{this};
+    std::unique_lock<std::timed_mutex> fastWait;
+  } context{
+      .job = this,
+      .fastWait = std::unique_lock(session_->fastWait_, std::defer_lock),
+  };
   const amazon::braket::qdmi::detail::JobWaitFunctions functions{
       .context = &context,
       .checkStatus =
@@ -2430,9 +2443,18 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::wait(const size_t timeout) const
              const WaitClock::time_point deadline) {
             const auto* waitContext =
                 static_cast<const WaitContext*>(rawContext);
-            return waitContext->job->refreshStatus(status, nullptr, deadline);
+            return waitContext->job->refreshStatus(status, nullptr, deadline,
+                                                   Poll::WAIT);
           },
       .now = [](void*) { return std::chrono::steady_clock::now(); },
+      .waitForTurn =
+          [](void* rawContext, const WaitClock::time_point until) {
+            // Wake a waiting poller as soon as the fast slot is free.
+            auto& fastWait = static_cast<WaitContext*>(rawContext)->fastWait;
+            if (!fastWait) {
+              static_cast<void>(fastWait.try_lock_until(until));
+            }
+          },
       .sleepFor =
           [](void*, const std::chrono::steady_clock::duration duration) {
             std::this_thread::sleep_for(duration);
@@ -2452,6 +2474,8 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::scanResults(
       std::erase_if(earlyResults_, [](const auto& entry) {
         return entry.second.GetETag().empty();
       });
+    } else if (status_.load() != QDMI_JOB_STATUS_RUNNING) {
+      return;
     }
     if (listFailed_ || outputS3Bucket_.empty() || outputS3Directory_.empty() ||
         (final ? earlyResults_.empty()

@@ -12,11 +12,15 @@ releases may include breaking changes.
 
 ### Changed
 
+- ⚡ Reduce `GetQuantumTask` requests when waiting for several long-running
+  tasks in one session ([#402]) ([**@burgholzer**])
 - ⚡ Prefetch ProgramSet results as Braket publishes them to S3 ([#387])
   ([**@burgholzer**])
 
 ### Fixed
 
+- ⚡ Start prefetching ProgramSet results when a foreground status check
+  observes `RUNNING` between background polls ([#401]) ([**@burgholzer**])
 - 🐛 Expose IQM readout fidelities and PRX fidelity estimates for each
   calibrated site ([#399]) ([**@burgholzer**])
 
@@ -376,6 +380,8 @@ _This is the initial release of the `amazon-braket-qdmi-device` project._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#402]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/402
+[#401]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/401
 [#399]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/399
 [#387]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/387
 [#385]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/385
