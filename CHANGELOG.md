@@ -24,6 +24,8 @@ releases may include breaking changes.
 
 ### Fixed
 
+- 🐛 Report the angles that PRX and XX support on AQT devices. Compiled programs
+  could contain angles that Amazon Braket rejects ([#403]) ([**@burgholzer**])
 - ⚡ Start prefetching ProgramSet results when a foreground status check
   observes `RUNNING` between background polls ([#401]) ([**@burgholzer**])
 - 🐛 Expose IQM readout fidelities and PRX fidelity estimates for each

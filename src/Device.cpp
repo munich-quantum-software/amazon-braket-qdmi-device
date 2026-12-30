@@ -1691,7 +1691,20 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::queryOperationProperty(
                       prop, size, value, sizeRet)
   }
 
-  if (architecture->provider == "IonQ" && operation->name_ == "zz") {
+  // Braket rejects tasks for AQT with other angles in a verbatim box.
+  if (architecture->provider == "AQT" && operation->name_ == "prx") {
+    constexpr std::array domain{
+        0.0,
+        std::numbers::pi,
+        0.0,
+        2 * std::numbers::pi,
+    };
+    ADD_LIST_PROPERTY(QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN, double, domain,
+                      prop, size, value, sizeRet)
+  }
+
+  if ((architecture->provider == "AQT" && operation->name_ == "xx") ||
+      (architecture->provider == "IonQ" && operation->name_ == "zz")) {
     constexpr std::array domain{0.0, std::numbers::pi / 2};
     ADD_LIST_PROPERTY(QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN, double, domain,
                       prop, size, value, sizeRet)
