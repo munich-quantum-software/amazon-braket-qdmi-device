@@ -3224,6 +3224,40 @@ TEST(DeviceParserOfflineTest, HandlesSingleSiteAndCalibrationEdgeCases) {
   EXPECT_EQ(properties.sitesPtr.front()->t2_, std::nullopt);
 }
 
+TEST_F(AmazonBraketQDMILocalJobTest, IgnoresMalformedCalibrationFields) {
+  ParsedDeviceProperties properties;
+  ASSERT_EQ(GateModelCapabilityParser::parseProperties(
+                Aws::Braket::Model::DeviceType::QPU, R"({
+    "paradigm":{"qubitCount":2,"nativeGateSet":["rx","cz"],"connectivity":{"fullyConnected":true}},
+    "action":{"braket.ir.openqasm.program":{"supportedOperations":["rx","cz"]}},
+    "standardized":{
+      "T1":{"value":1e10,"unit":"s"}, "T2":{"value":2e10,"unit":"s"},
+      "singleQubitFidelity":{}, "oneQubitProperties":{"0":{"oneQubitFidelity":42}},
+      "twoQubitProperties":{"0-1":{"twoQubitGateFidelity":[
+        {"gateName":"cz","fidelity":1.1},{"gateName":"CZ","fidelity":0.95}
+      ]}}
+    }
+  })",
+                properties),
+            QDMI_SUCCESS);
+  EXPECT_EQ(properties.sitesPtr.front()->t1_, 10'000'000'000'000'000'000ULL);
+  EXPECT_FALSE(properties.sitesPtr.front()->t2_);
+  EXPECT_FALSE(properties.operationsMap.at("rx")->fidelity_);
+  const auto architecture =
+      installParsedArchitecture(session, std::move(properties));
+  auto sites = architecture->sitesPtr;
+  for (int i = 0; i < 2; ++i) {
+    double fidelity = 0;
+    ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_query_operation_property(
+                  session, architecture->operationsMap.at("cz"), sites.size(),
+                  sites.data(), 0, nullptr, QDMI_OPERATION_PROPERTY_FIDELITY,
+                  sizeof(fidelity), &fidelity, nullptr),
+              QDMI_SUCCESS);
+    EXPECT_DOUBLE_EQ(fidelity, 0.95);
+    std::ranges::reverse(sites);
+  }
+}
+
 TEST(DeviceParserOfflineTest, ParsesRepresentativeCapabilityFixtures) {
   using Aws::Braket::Model::DeviceType;
   using namespace amazon::braket::qdmi::test;

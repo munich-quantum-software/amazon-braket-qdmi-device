@@ -32,7 +32,10 @@
 #include "amazon_braket_qdmi/device.h"
 
 #include "aws/braket/model/DeviceType.h"
+#include "aws/core/utils/Array.h"
 #include "aws/core/utils/json/JsonSerializer.h"
+#include "aws/core/utils/memory/stl/AWSMap.h"
+#include "aws/core/utils/memory/stl/AWSString.h"
 
 #include <algorithm>
 #include <array>
@@ -328,12 +331,12 @@ auto isNumber(const Aws::Utils::Json::JsonView& field) -> bool {
 /// Read a positive `{"value": ..., "unit": ...}` duration.
 auto readNanoseconds(const Aws::Utils::Json::JsonView& object, const char* key)
     -> std::optional<uint64_t> {
-  if (!object.ValueExists(key)) {
+  const auto field = object.GetObject(key);
+  if (!field.IsObject()) {
     return std::nullopt;
   }
-  const auto field = object.GetObject(key);
-  if (!field.ValueExists("value") || !isNumber(field.GetObject("value")) ||
-      !field.ValueExists("unit")) {
+  const auto value = field.GetObject("value");
+  if (!isNumber(value)) {
     return std::nullopt;
   }
   const auto unit = field.GetString("unit");
@@ -343,22 +346,31 @@ auto readNanoseconds(const Aws::Utils::Json::JsonView& object, const char* key)
   } else if (unit == "us") {
     scale = 1e3;
   }
-  const double nanoseconds = field.GetDouble("value") * scale;
-  if (!std::isfinite(nanoseconds) || nanoseconds <= 0.0 ||
-      nanoseconds > static_cast<double>(std::numeric_limits<uint64_t>::max())) {
-    return std::nullopt;
+  // llround cannot represent the upper half of the uint64_t range.
+  const auto ns = std::round(value.AsDouble() * scale);
+  if (ns > 0 && ns < 0x1p64) {
+    return static_cast<uint64_t>(ns);
   }
-  return static_cast<uint64_t>(std::llround(nanoseconds));
+  return std::nullopt;
 }
 
 auto readFidelity(const Aws::Utils::Json::JsonView& entry)
     -> std::optional<double> {
-  if (!entry.ValueExists("fidelity") ||
-      !isNumber(entry.GetObject("fidelity"))) {
+  const auto field = entry.GetObject("fidelity");
+  if (!isNumber(field)) {
     return std::nullopt;
   }
-  const auto value = entry.GetDouble("fidelity");
+  const auto value = field.AsDouble();
   return value >= 0.0 && value <= 1.0 ? std::optional{value} : std::nullopt;
+}
+
+auto fidelityEntries(const Aws::Utils::Json::JsonView& object, const char* key)
+    -> Aws::Utils::Array<Aws::Utils::Json::JsonView> {
+  const auto entries = object.GetObject(key);
+  if (!entries.IsListType()) {
+    return {};
+  }
+  return entries.AsArray();
 }
 
 auto getOperationSignature(const std::string& operationName)
@@ -771,45 +783,34 @@ auto GateModelCapabilityParser::parseProperties(
 auto GateModelCapabilityParser::parseCalibration(
     const Aws::Utils::Json::JsonView& propertiesJson,
     ParsedDeviceProperties& properties) -> void {
-  if (!propertiesJson.ValueExists("standardized")) {
+  const auto standardized = propertiesJson.GetObject("standardized");
+  if (!standardized.IsObject()) {
     return;
   }
-  const auto standardized = propertiesJson.GetObject("standardized");
 
-  // Providers report one value for all single-qubit gates. It applies to the
-  // native pulses. RZ is virtual, and conditional gates have their own errors.
+  const auto setAverage = [&standardized](auto* operation,
+                                          const char* fidelityKey,
+                                          const char* durationKey) {
+    const auto entries = fidelityEntries(standardized, fidelityKey);
+    if (entries.GetLength() == 1) {
+      operation->fidelity_ = readFidelity(entries[0]);
+    }
+    operation->duration_ = readNanoseconds(standardized, durationKey);
+  };
   auto* const measure = properties.operationsMap.at("measure");
+  setAverage(measure, "readoutFidelity", "readoutDuration");
+  // Only native pulses share the single-qubit calibration. RZ is virtual.
   std::vector<AMAZON_BRAKET_QDMI_Operation_impl_d*> pulses;
-  std::vector<AMAZON_BRAKET_QDMI_Operation_impl_d*> entanglers;
   for (auto* const operation : properties.operationsPtr) {
     const auto& name = operation->name_;
     if (name == "rx" || name == "prx" || name == "gpi" || name == "gpi2") {
       pulses.push_back(operation);
+      setAverage(operation, "singleQubitFidelity", "singleQubitGateDuration");
     } else if (operation->numQubits_ == 2) {
-      entanglers.push_back(operation);
+      setAverage(operation, "twoQubitGateFidelity", "twoQubitGateDuration");
     }
   }
 
-  // Trapped-ion devices report averages over the whole device.
-  const auto setAverages = [&standardized](const auto& operations,
-                                           const char* fidelityKey,
-                                           const char* durationKey) {
-    std::optional<double> fidelity;
-    if (standardized.ValueExists(fidelityKey)) {
-      const auto entries = standardized.GetArray(fidelityKey);
-      if (entries.GetLength() == 1) {
-        fidelity = readFidelity(entries[0]);
-      }
-    }
-    const auto duration = readNanoseconds(standardized, durationKey);
-    for (auto* const operation : operations) {
-      operation->fidelity_ = fidelity;
-      operation->duration_ = duration;
-    }
-  };
-  setAverages(pulses, "singleQubitFidelity", "singleQubitGateDuration");
-  setAverages(entanglers, "twoQubitGateFidelity", "twoQubitGateDuration");
-  setAverages(std::array{measure}, "readoutFidelity", "readoutDuration");
   const auto t1 = readNanoseconds(standardized, "T1");
   const auto t2 = readNanoseconds(standardized, "T2");
   for (auto* const site : properties.sitesPtr) {
@@ -817,101 +818,88 @@ auto GateModelCapabilityParser::parseCalibration(
     site->t2_ = t2;
   }
 
-  if (standardized.ValueExists("oneQubitProperties")) {
-    const auto oneQubitProperties =
-        standardized.GetObject("oneQubitProperties");
-    for (const auto& [name, siteData] : oneQubitProperties.GetAllObjects()) {
-      const auto found = properties.sitesMap.find(name);
-      if (found == properties.sitesMap.end()) {
-        continue;
-      }
-      auto* const site = found->second;
-      if (siteData.ValueExists("T1")) {
-        site->t1_ = readNanoseconds(siteData, "T1");
-      }
-      if (siteData.ValueExists("T2")) {
-        site->t2_ = readNanoseconds(siteData, "T2");
-      }
-      if (!siteData.ValueExists("oneQubitFidelity")) {
-        continue;
-      }
-      std::map<std::string, double> fidelities;
-      const auto entries = siteData.GetArray("oneQubitFidelity");
-      for (size_t i = 0; i < entries.GetLength(); ++i) {
-        const auto fidelity = readFidelity(entries[i]);
-        if (fidelity && entries[i].ValueExists("fidelityType")) {
-          fidelities.emplace(
-              entries[i].GetObject("fidelityType").GetString("name"),
-              *fidelity);
-        }
-      }
-      if (const auto readout = fidelities.find("READOUT");
-          readout != fidelities.end()) {
-        measure->siteFidelities_.push_back(
-            {.sites = {site}, .value = readout->second});
-      }
-      // Circuits drive qubits in parallel, so prefer the simultaneous result.
-      auto gate = fidelities.find("SIMULTANEOUS_RANDOMIZED_BENCHMARKING");
-      if (gate == fidelities.end()) {
-        gate = fidelities.find("RANDOMIZED_BENCHMARKING");
-      }
-      if (gate != fidelities.end()) {
-        for (auto* const operation : pulses) {
-          operation->siteFidelities_.push_back(
-              {.sites = {site}, .value = gate->second});
-        }
-      }
+  const auto siteProperties = [&standardized](const char* key)
+      -> Aws::Map<Aws::String, Aws::Utils::Json::JsonView> {
+    const auto data = standardized.GetObject(key);
+    if (!data.IsObject()) {
+      return {};
     }
-  }
-
-  if (!standardized.ValueExists("twoQubitProperties")) {
-    return;
-  }
-
-  const auto twoQubitProperties = standardized.GetObject("twoQubitProperties");
-  for (const auto& [sitePair, siteData] : twoQubitProperties.GetAllObjects()) {
-    if (!siteData.ValueExists("twoQubitGateFidelity")) {
+    return data.GetAllObjects();
+  };
+  for (const auto& [name, data] : siteProperties("oneQubitProperties")) {
+    const auto found = properties.sitesMap.find(name);
+    if (found == properties.sitesMap.end()) {
       continue;
     }
-    const std::string sitePairString = sitePair;
-    const auto separator = sitePairString.find('-');
+    auto* const site = found->second;
+    if (data.ValueExists("T1")) {
+      site->t1_ = readNanoseconds(data, "T1");
+    }
+    if (data.ValueExists("T2")) {
+      site->t2_ = readNanoseconds(data, "T2");
+    }
+    std::optional<double> gate;
+    const auto entries = fidelityEntries(data, "oneQubitFidelity");
+    for (size_t i = 0; i < entries.GetLength(); ++i) {
+      const auto fidelity = readFidelity(entries[i]);
+      const auto type = entries[i].GetObject("fidelityType");
+      if (!fidelity || !type.IsObject()) {
+        continue;
+      }
+      const auto kind = type.GetString("name");
+      if (kind == "READOUT") {
+        measure->siteFidelities_.push_back(
+            {.sites = {site}, .value = *fidelity});
+      } else if (kind == "SIMULTANEOUS_RANDOMIZED_BENCHMARKING" ||
+                 (!gate && kind == "RANDOMIZED_BENCHMARKING")) {
+        // Prefer the simultaneous result for parallel circuits.
+        gate = fidelity;
+      }
+    }
+    if (gate) {
+      for (auto* const operation : pulses) {
+        operation->siteFidelities_.push_back({.sites = {site}, .value = *gate});
+      }
+    }
+  }
+
+  for (const auto& [sitePair, siteData] :
+       siteProperties("twoQubitProperties")) {
+    const auto separator = sitePair.find('-');
     if (separator == std::string::npos) {
       continue;
     }
-    const auto defaultFirst = sitePairString.substr(0, separator);
-    const auto defaultSecond = sitePairString.substr(separator + 1);
-    const auto fidelities = siteData.GetArray("twoQubitGateFidelity");
+    const auto fidelities = fidelityEntries(siteData, "twoQubitGateFidelity");
     for (size_t i = 0; i < fidelities.GetLength(); ++i) {
-      const auto fidelity = fidelities[i].AsObject();
+      const auto fidelity = fidelities[i];
       const auto value = readFidelity(fidelity);
-      if (!fidelity.ValueExists("gateName") || !value) {
+      if (!value) {
         continue;
       }
-      std::string gateName = fidelity.GetString("gateName");
-      std::ranges::transform(gateName, gateName.begin(), [](const char value) {
-        return static_cast<char>(
-            std::tolower(static_cast<unsigned char>(value)));
-      });
+      auto gateName = fidelity.GetString("gateName");
+      std::ranges::transform(gateName, gateName.begin(),
+                             [](const unsigned char c) {
+                               return static_cast<char>(std::tolower(c));
+                             });
       const auto operation = properties.operationsMap.find(gateName);
-      if (operation == properties.operationsMap.end()) {
+      if (operation == properties.operationsMap.end() ||
+          operation->second->numQubits_ != 2) {
         continue;
       }
 
-      auto first = defaultFirst;
-      auto second = defaultSecond;
+      const auto direction = fidelity.GetObject("direction");
       const bool directed = fidelity.ValueExists("direction");
-      if (directed) {
-        const auto direction = fidelity.GetObject("direction");
-        if (!direction.ValueExists("control") ||
-            !direction.ValueExists("target")) {
-          continue;
-        }
-        first = std::to_string(direction.GetInteger("control"));
-        second = std::to_string(direction.GetInteger("target"));
+      if (directed && (!direction.IsObject() ||
+                       !direction.GetObject("control").IsIntegerType() ||
+                       !direction.GetObject("target").IsIntegerType())) {
+        continue;
       }
-
-      const auto firstSite = properties.sitesMap.find(first);
-      const auto secondSite = properties.sitesMap.find(second);
+      const auto firstSite = properties.sitesMap.find(
+          directed ? std::to_string(direction.GetInt64("control"))
+                   : sitePair.substr(0, separator));
+      const auto secondSite = properties.sitesMap.find(
+          directed ? std::to_string(direction.GetInt64("target"))
+                   : sitePair.substr(separator + 1));
       if (firstSite == properties.sitesMap.end() ||
           secondSite == properties.sitesMap.end()) {
         continue;
