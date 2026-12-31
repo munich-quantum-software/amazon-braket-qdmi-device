@@ -534,11 +534,17 @@ private:
 
       // Count from queueing or execution so uploads, short tasks and
       // finite waits stay on the fast cadence.
+      auto interval = POLL_INTERVAL;
       if (checkedStatus == QDMI_JOB_STATUS_SUBMITTED) {
         activeSince = start;
       } else if (timeout == 0 &&
                  start - activeSince >= std::chrono::seconds{2}) {
-        functions.waitForTurn(functions.context, start + BACKGROUND_INTERVAL);
+        // Reserve fast polling for running tasks that can return results.
+        if (programSet_ && checkedStatus == QDMI_JOB_STATUS_QUEUED) {
+          interval = BACKGROUND_INTERVAL;
+        } else {
+          functions.waitForTurn(functions.context, start + BACKGROUND_INTERVAL);
+        }
       }
       const auto now = functions.now(functions.context);
       if (now >= deadline) {
@@ -546,7 +552,7 @@ private:
       }
 
       // Count the request time toward the interval between poll starts.
-      const auto next = std::min(deadline, start + POLL_INTERVAL);
+      const auto next = std::min(deadline, start + interval);
       if (now < next) {
         functions.sleepFor(functions.context, next - now);
       }

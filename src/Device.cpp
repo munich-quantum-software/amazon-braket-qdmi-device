@@ -973,6 +973,13 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::fetchDeviceArchitecture(
   if (deviceArn_.empty() || client_ == nullptr) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
+  // Published handles never change. A status refresh need not delay their use.
+  if (!refreshStatus) {
+    const std::scoped_lock lock(cachedArchitectureMutex_);
+    if (cachedArchitecture_) {
+      return QDMI_SUCCESS;
+    }
+  }
   const std::scoped_lock fetchLock(architectureFetchMutex_);
 
   // Keep a complete architecture in the device session. QDMI site and
@@ -1051,17 +1058,11 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::fetchDeviceArchitecture(
   // Parse session device properties JSON
   const auto& propertiesStr = device.GetDeviceCapabilities();
 
-  std::vector<GateModelCapabilityParser::CalibrationEnricher> enrichers;
-  if (architecture->provider == "IQM") {
-    enrichers.emplace_back(GateModelCapabilityParser::enrichIqmCalibration);
-  }
-  const GateModelCapabilityParser parser{std::move(enrichers)};
-
   // Parse Session Device Properties
   ParsedDeviceProperties properties;
   braket_study_trace::Span parseTrace{"parse_device_capabilities", this};
-  const auto status = parser.parseProperties(architecture->deviceType,
-                                             propertiesStr, properties);
+  const auto status = GateModelCapabilityParser::parseProperties(
+      architecture->deviceType, propertiesStr, properties);
   if (status != QDMI_SUCCESS) {
     std::cerr << "Failed to parse session device properties\n";
     return static_cast<QDMI_STATUS>(status);
@@ -1719,23 +1720,34 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::queryOperationProperty(
       (sites != nullptr &&
        std::ranges::any_of(
            std::span{sites, numSites}, [&architecture](const auto* site) {
-             return std::ranges::find(architecture->sitesPtr, site) ==
-                    architecture->sitesPtr.end();
+             const auto& valid = architecture->sitesPtr;
+             return std::find(valid.begin(), valid.end(), site) == valid.end();
            }))) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
 
-  if (architecture->provider == "Rigetti" && operation->name_ == "rx") {
+  if (prop == QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN) {
     constexpr auto pi = std::numbers::pi;
-    constexpr std::array domain{
+    static constexpr std::array RX{
         -pi, -pi, -pi / 2, -pi / 2, pi / 2, pi / 2, pi, pi,
     };
-    ADD_LIST_PROPERTY(QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN, double, domain,
-                      prop, size, value, sizeRet)
-  }
-
-  if (architecture->provider == "IonQ" && operation->name_ == "zz") {
-    constexpr std::array domain{0.0, std::numbers::pi / 2};
+    static constexpr std::array PRX{0.0, pi, 0.0, 2 * pi};
+    static constexpr std::array XX{0.0, pi / 2};
+    static constexpr std::array ZZ{-pi / 2, pi / 2};
+    std::span<const double> domain;
+    const auto& provider = architecture->provider;
+    const auto& name = operation->name_;
+    if (provider == "Rigetti" && name == "rx") {
+      domain = RX;
+    } else if (provider == "AQT" && name == "prx") {
+      domain = PRX;
+    } else if (provider == "AQT" && name == "xx") {
+      domain = XX;
+    } else if (provider == "IonQ" && name == "zz") {
+      domain = ZZ;
+    } else {
+      return QDMI_ERROR_NOTSUPPORTED;
+    }
     ADD_LIST_PROPERTY(QDMI_OPERATION_PROPERTY_PARAMETERDOMAIN, double, domain,
                       prop, size, value, sizeRet)
   }
@@ -1777,17 +1789,25 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::queryOperationProperty(
     }
   }
 
+  if (sites != nullptr &&
+      (numSites != arity || (numSites == 2 && sites[0] == sites[1]))) {
+    return QDMI_ERROR_NOTSUPPORTED;
+  }
   if (prop == QDMI_OPERATION_PROPERTY_FIDELITY && sites != nullptr) {
-    const auto fidelity = std::ranges::find_if(
-        operation->siteFidelities_, [numSites, sites](const auto& candidate) {
-          return candidate.sites.size() == numSites &&
-                 std::ranges::equal(candidate.sites,
-                                    std::span(sites, numSites));
-        });
+    const auto fidelity = operation->siteFidelities_.find(
+        {sites[0]->id_, sites[numSites - 1]->id_});
     if (fidelity != operation->siteFidelities_.end()) {
       ADD_SINGLE_VALUE_PROPERTY(QDMI_OPERATION_PROPERTY_FIDELITY, double,
-                                fidelity->value, prop, size, value, sizeRet)
+                                fidelity->second, prop, size, value, sizeRet)
     }
+  }
+  if (operation->fidelity_) {
+    ADD_SINGLE_VALUE_PROPERTY(QDMI_OPERATION_PROPERTY_FIDELITY, double,
+                              *operation->fidelity_, prop, size, value, sizeRet)
+  }
+  if (operation->duration_) {
+    ADD_SINGLE_VALUE_PROPERTY(QDMI_OPERATION_PROPERTY_DURATION, uint64_t,
+                              *operation->duration_, prop, size, value, sizeRet)
   }
 
   return QDMI_ERROR_NOTSUPPORTED;
@@ -2517,10 +2537,13 @@ auto AMAZON_BRAKET_QDMI_Device_Job_impl_d::refreshStatus(
   const auto result =
       updateFromTask(outcome.GetResult(), status, queuePosition);
   if (result == QDMI_SUCCESS) {
-    // Let the waiter refresh status while the timer keeps scanning S3.
+    // Leave polls to an active waiter. Without one, skip the next timer
+    // tick while a ProgramSet is queued and has no results to prefetch.
+    const bool backoff =
+        (poll == Poll::WAIT && !timed) ||
+        (prefetch && programSet_ && *status == QDMI_JOB_STATUS_QUEUED);
     nextPoll_ =
-        WaitClock::now() +
-        (poll == Poll::WAIT && !timed ? BACKGROUND_INTERVAL : POLL_INTERVAL);
+        WaitClock::now() + (backoff ? BACKGROUND_INTERVAL : POLL_INTERVAL);
     if (prefetch) {
       pollAgain_.store(*status == QDMI_JOB_STATUS_QUEUED ||
                        *status == QDMI_JOB_STATUS_RUNNING ||
