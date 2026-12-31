@@ -959,6 +959,13 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::fetchDeviceArchitecture(
   if (deviceArn_.empty() || client_ == nullptr) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
+  // Published handles never change. A status refresh need not delay their use.
+  if (!refreshStatus) {
+    const std::scoped_lock lock(cachedArchitectureMutex_);
+    if (cachedArchitecture_) {
+      return QDMI_SUCCESS;
+    }
+  }
   const std::scoped_lock fetchLock(architectureFetchMutex_);
 
   // Keep a complete architecture in the device session. QDMI site and

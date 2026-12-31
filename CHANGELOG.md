@@ -17,6 +17,8 @@ releases may include breaking changes.
 
 ### Changed
 
+- ⚡ Keep cached device properties and submissions available while a device
+  status or queue query is in flight ([#405]) ([**@burgholzer**])
 - ⚡ Reduce status requests for queued Braket ProgramSets while waiting for
   results ([#404]) ([**@burgholzer**])
 - ⚡ Reduce `GetQuantumTask` requests when waiting for several long-running
@@ -392,6 +394,7 @@ _This is the initial release of the `amazon-braket-qdmi-device` project._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#405]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/405
 [#404]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/404
 [#403]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/403
 [#402]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/402

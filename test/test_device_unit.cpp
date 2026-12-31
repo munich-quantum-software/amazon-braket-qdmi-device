@@ -166,6 +166,10 @@ struct AMAZON_BRAKET_QDMI_Device_Job_TestAccess {
 };
 
 struct AMAZON_BRAKET_QDMI_Device_Session_TestAccess {
+  static auto holdFetchLock(AMAZON_BRAKET_QDMI_Device_Session session) {
+    return std::unique_lock{session->architectureFetchMutex_};
+  }
+
   static auto
   setResultExecutor(AMAZON_BRAKET_QDMI_Device_Session session,
                     std::unique_ptr<Aws::Utils::Threading::Executor> executor)
@@ -4036,10 +4040,18 @@ TEST_F(AmazonBraketQDMILocalJobTest,
                 &numQubits, nullptr),
             QDMI_SUCCESS);
   EXPECT_EQ(numQubits, 4U);
-  EXPECT_EQ(AMAZON_BRAKET_QDMI_device_session_query_device_property(
-                session, QDMI_DEVICE_PROPERTY_QUBITSNUM, sizeof(numQubits),
-                &numQubits, nullptr),
-            QDMI_SUCCESS);
+  // A refresh holds the fetch lock for the entire network request.
+  auto refresh =
+      AMAZON_BRAKET_QDMI_Device_Session_TestAccess::holdFetchLock(session);
+  auto cached = std::async(std::launch::async, [this, &numQubits] {
+    return AMAZON_BRAKET_QDMI_device_session_query_device_property(
+        session, QDMI_DEVICE_PROPERTY_QUBITSNUM, sizeof(numQubits), &numQubits,
+        nullptr);
+  });
+  EXPECT_EQ(cached.wait_for(std::chrono::seconds{5}),
+            std::future_status::ready);
+  refresh.unlock();
+  EXPECT_EQ(cached.get(), QDMI_SUCCESS);
   EXPECT_EQ(stubPtr->calls(), 1U);
   QDMI_Device_Status status = QDMI_DEVICE_STATUS_OFFLINE;
   EXPECT_EQ(AMAZON_BRAKET_QDMI_device_session_query_device_property(
