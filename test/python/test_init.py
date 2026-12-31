@@ -25,6 +25,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from amazon.braket.qdmi import (
     AMAZON_BRAKET_QDMI_CATALOG_PATH,
     AMAZON_BRAKET_QDMI_CMAKE_DIR,
@@ -32,6 +34,7 @@ from amazon.braket.qdmi import (
     AMAZON_BRAKET_QDMI_INCLUDE_DIR,
     AMAZON_BRAKET_QDMI_LIBRARY_PATH,
     AMAZON_BRAKET_QDMI_PREFIX,
+    _library_path,  # ruff: ignore[import-private-name] Test foreign wheel layouts.
 )
 
 
@@ -84,6 +87,41 @@ def test_installed_headers_and_cmake() -> None:
     assert AMAZON_BRAKET_QDMI_CMAKE_DIR.name == "cmake"
     package = AMAZON_BRAKET_QDMI_CMAKE_DIR / "amazon-braket-qdmi-device"
     assert (package / "amazon-braket-qdmi-device-config.cmake").is_file()
+
+
+def test_windows_library(tmp_path: Path) -> None:
+    """Ignore adjacent catalogue and symbol files when locating the DLL."""
+    directory = tmp_path / "bin"
+    directory.mkdir()
+    (directory / "amazon-braket-qdmi-device.qdmi.json").touch()
+    (directory / "amazon-braket-qdmi-device.pdb").touch()
+    with pytest.raises(FileNotFoundError):
+        _library_path(tmp_path, "win32")
+    dll = directory / "amazon-braket-qdmi-device.dll"
+    dll.touch()
+    assert _library_path(tmp_path, "win32") == dll
+
+
+def test_lib64_fallback(tmp_path: Path) -> None:
+    """Use lib64 only when lib is absent."""
+    library = tmp_path / "lib64" / "libamazon-braket-qdmi-device.so"
+    library.parent.mkdir()
+    library.touch()
+    assert _library_path(tmp_path, "linux") == library
+    (tmp_path / "lib").mkdir()
+    with pytest.raises(FileNotFoundError):
+        _library_path(tmp_path, "linux")
+
+
+def test_versioned_libraries(tmp_path: Path) -> None:
+    """Prefer the unversioned name over the versioned macOS library."""
+    library = tmp_path / "lib" / "libamazon-braket-qdmi-device.dylib"
+    library.parent.mkdir()
+    versioned = library.with_name("libamazon-braket-qdmi-device.1.dylib")
+    versioned.touch()
+    assert _library_path(tmp_path, "darwin") == versioned
+    library.touch()
+    assert _library_path(tmp_path, "darwin") == library
 
 
 def test_installed_library_loads() -> None:

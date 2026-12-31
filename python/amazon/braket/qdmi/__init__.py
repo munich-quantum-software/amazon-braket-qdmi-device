@@ -44,27 +44,38 @@ def __dir__() -> list[str]:
     return __all__
 
 
+_TARGET = "amazon-braket-qdmi-device"
+
+
+def _library_path(data: Path, platform: str) -> Path:
+    """Find the device library in the first installed platform directory.
+
+    Returns:
+        The native library path, preferring the unversioned name.
+
+    Raises:
+        FileNotFoundError: The directory contains no matching library.
+    """
+    if platform == "win32":
+        directory = data / "bin"
+        pattern = f"*{_TARGET}.dll"
+    else:
+        directory = data / "lib"
+        if not directory.exists():
+            directory = data / "lib64"
+        pattern = f"lib{_TARGET}*.dylib" if platform == "darwin" else f"lib{_TARGET}.so*"
+
+    libraries = (path for path in directory.glob(pattern) if path.is_file())
+    library = min(libraries, key=lambda path: len(path.name), default=None)
+    if library is None:
+        msg = f"No QDMI library found in {directory}"
+        raise FileNotFoundError(msg)
+    return library
+
+
 _headers = distribution("amazon-braket-qdmi").locate_file("amazon/braket/qdmi/data/include/amazon_braket_qdmi")
 AMAZON_BRAKET_QDMI_INCLUDE_DIR = Path(str(_headers)).resolve(strict=True).parent
 _DATA = AMAZON_BRAKET_QDMI_INCLUDE_DIR.parent
-_TARGET = "amazon-braket-qdmi-device"
-
-if sys.platform == "win32":
-    _lib_dir = _DATA / "bin"
-    _pattern = f"*{_TARGET}.dll"
-else:
-    _lib_dir = _DATA / "lib"
-    if not _lib_dir.exists():
-        _lib_dir = _DATA / "lib64"
-    _pattern = f"lib{_TARGET}*.dylib" if sys.platform == "darwin" else f"lib{_TARGET}.so*"
-
-AMAZON_BRAKET_QDMI_CATALOG_PATH = (_lib_dir / f"{_TARGET}.qdmi.json").resolve(strict=True)
-
-# Prefer the unversioned library when CMake also installs versioned aliases.
-_libraries = (path for path in _lib_dir.glob(_pattern) if path.is_file())
-_library = min(_libraries, key=lambda path: len(path.name), default=None)
-if _library is None:
-    msg = f"No QDMI library found in {_lib_dir}"
-    raise FileNotFoundError(msg)
-AMAZON_BRAKET_QDMI_LIBRARY_PATH = _library
+AMAZON_BRAKET_QDMI_LIBRARY_PATH = _library_path(_DATA, sys.platform)
+AMAZON_BRAKET_QDMI_CATALOG_PATH = AMAZON_BRAKET_QDMI_LIBRARY_PATH.with_name(f"{_TARGET}.qdmi.json").resolve(strict=True)
 AMAZON_BRAKET_QDMI_CMAKE_DIR = (_DATA / "share" / "cmake").resolve(strict=True)
