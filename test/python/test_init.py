@@ -77,29 +77,19 @@ def test_installed_catalogue() -> None:
             assert device["session"]["backend"].startswith("arn:aws:braket:")
 
 
-def test_include_dir_exists() -> None:
-    """Test that AMAZON_BRAKET_QDMI_INCLUDE_DIR exists and is a directory."""
-    assert AMAZON_BRAKET_QDMI_INCLUDE_DIR.exists()
-    assert AMAZON_BRAKET_QDMI_INCLUDE_DIR.is_dir()
-    assert "include" in str(AMAZON_BRAKET_QDMI_INCLUDE_DIR)
-
-
-def test_include_dir_has_amazon_braket_qdmi_headers() -> None:
-    """Test that the include directory contains Amazon Braket QDMI headers."""
-    amazon_braket_qdmi_include = AMAZON_BRAKET_QDMI_INCLUDE_DIR / "amazon_braket_qdmi"
-    assert amazon_braket_qdmi_include.exists()
-    assert amazon_braket_qdmi_include.is_dir()
-
-
-def test_cmake_dir_exists() -> None:
-    """Test that AMAZON_BRAKET_QDMI_CMAKE_DIR exists and is a directory."""
-    assert AMAZON_BRAKET_QDMI_CMAKE_DIR.exists()
-    assert AMAZON_BRAKET_QDMI_CMAKE_DIR.is_dir()
-    assert "cmake" in str(AMAZON_BRAKET_QDMI_CMAKE_DIR)
+def test_installed_headers_and_cmake() -> None:
+    """Check the files used by C and CMake consumers."""
+    assert AMAZON_BRAKET_QDMI_INCLUDE_DIR.name == "include"
+    assert (AMAZON_BRAKET_QDMI_INCLUDE_DIR / "amazon_braket_qdmi" / "device.h").is_file()
+    assert AMAZON_BRAKET_QDMI_CMAKE_DIR.name == "cmake"
+    package = AMAZON_BRAKET_QDMI_CMAKE_DIR / "amazon-braket-qdmi-device"
+    assert (package / "amazon-braket-qdmi-device-config.cmake").is_file()
 
 
 def test_installed_library_loads() -> None:
-    """Load the packaged native library and resolve its QDMI entry point."""
+    """Load the exported library and resolve the device entry point."""
+    assert AMAZON_BRAKET_QDMI_LIBRARY_PATH.is_file()
+    assert "amazon-braket-qdmi-device" in AMAZON_BRAKET_QDMI_LIBRARY_PATH.name
     library = ctypes.CDLL(str(AMAZON_BRAKET_QDMI_LIBRARY_PATH))
     assert callable(library.AMAZON_BRAKET_QDMI_device_initialize)
 

@@ -44,73 +44,27 @@ def __dir__() -> list[str]:
     return __all__
 
 
-dist = distribution("amazon-braket-qdmi")
-located_include_dir = dist.locate_file("amazon/braket/qdmi/data/include/amazon_braket_qdmi")
-resolved_include_dir = Path(str(located_include_dir)).resolve(strict=True)
+_headers = distribution("amazon-braket-qdmi").locate_file("amazon/braket/qdmi/data/include/amazon_braket_qdmi")
+AMAZON_BRAKET_QDMI_INCLUDE_DIR = Path(str(_headers)).resolve(strict=True).parent
+_DATA = AMAZON_BRAKET_QDMI_INCLUDE_DIR.parent
+_TARGET = "amazon-braket-qdmi-device"
 
-_AMAZON_BRAKET_QDMI_DATA = resolved_include_dir.parents[1]
-if not _AMAZON_BRAKET_QDMI_DATA.exists():
-    msg = f"AMAZON_BRAKET_QDMI_DATA does not exist: {_AMAZON_BRAKET_QDMI_DATA}"
+if sys.platform == "win32":
+    _lib_dir = _DATA / "bin"
+    _pattern = f"*{_TARGET}.dll"
+else:
+    _lib_dir = _DATA / "lib"
+    if not _lib_dir.exists():
+        _lib_dir = _DATA / "lib64"
+    _pattern = f"lib{_TARGET}*.dylib" if sys.platform == "darwin" else f"lib{_TARGET}.so*"
+
+AMAZON_BRAKET_QDMI_CATALOG_PATH = (_lib_dir / f"{_TARGET}.qdmi.json").resolve(strict=True)
+
+# Prefer the unversioned library when CMake also installs versioned aliases.
+_libraries = (path for path in _lib_dir.glob(_pattern) if path.is_file())
+_library = min(_libraries, key=lambda path: len(path.name), default=None)
+if _library is None:
+    msg = f"No QDMI library found in {_lib_dir}"
     raise FileNotFoundError(msg)
-
-
-def _resolve_library_dir() -> Path:
-    """Return the directory containing the packaged Amazon Braket QDMI shared library.
-
-    Raises:
-        FileNotFoundError: If the expected library directory does not exist.
-    """
-    if sys.platform == "win32":
-        library_dir = _AMAZON_BRAKET_QDMI_DATA / "bin"
-        if library_dir.exists():
-            return library_dir
-        msg = (
-            f"Expected 'bin' directory for Amazon Braket QDMI library on Windows, but it does not exist: {library_dir}"
-        )
-        raise FileNotFoundError(msg)
-
-    library_dir = _AMAZON_BRAKET_QDMI_DATA / "lib"
-    if library_dir.exists():
-        return library_dir
-
-    library_dir = _AMAZON_BRAKET_QDMI_DATA / "lib64"
-    if library_dir.exists():
-        return library_dir
-
-    msg = (
-        "Expected 'lib' or 'lib64' directory for Amazon Braket QDMI library on Unix-like systems, "
-        f"but neither exists: {_AMAZON_BRAKET_QDMI_DATA}"
-    )
-    raise FileNotFoundError(msg)
-
-
-_AMAZON_BRAKET_QDMI_LIBRARY_DIR = _resolve_library_dir()
-_AMAZON_BRAKET_QDMI_CATALOG_NAME = "amazon-braket-qdmi-device.qdmi.json"
-
-# Ignore the adjacent QDMI catalogue when locating the native library.
-library_files = [
-    path
-    for path in _AMAZON_BRAKET_QDMI_LIBRARY_DIR.glob("*amazon-braket-qdmi-device*")
-    if path.name != _AMAZON_BRAKET_QDMI_CATALOG_NAME
-]
-if not library_files:
-    msg = f"No Amazon Braket QDMI library found in: {_AMAZON_BRAKET_QDMI_LIBRARY_DIR}"
-    raise FileNotFoundError(msg)
-AMAZON_BRAKET_QDMI_LIBRARY_PATH = min(library_files, key=lambda p: len(p.name))
-
-AMAZON_BRAKET_QDMI_CATALOG_PATH = _AMAZON_BRAKET_QDMI_LIBRARY_DIR / _AMAZON_BRAKET_QDMI_CATALOG_NAME
-if not AMAZON_BRAKET_QDMI_CATALOG_PATH.exists():
-    msg = f"AMAZON_BRAKET_QDMI_CATALOG_PATH does not exist: {AMAZON_BRAKET_QDMI_CATALOG_PATH}"
-    raise FileNotFoundError(msg)
-
-AMAZON_BRAKET_QDMI_INCLUDE_DIR = _AMAZON_BRAKET_QDMI_DATA / "include"
-if not AMAZON_BRAKET_QDMI_INCLUDE_DIR.exists():
-    msg = f"AMAZON_BRAKET_QDMI_INCLUDE_DIR does not exist: {AMAZON_BRAKET_QDMI_INCLUDE_DIR}"
-    raise FileNotFoundError(msg)
-
-AMAZON_BRAKET_QDMI_CMAKE_DIR = _AMAZON_BRAKET_QDMI_DATA / "share" / "cmake"
-if not AMAZON_BRAKET_QDMI_CMAKE_DIR.exists():
-    msg = f"AMAZON_BRAKET_QDMI_CMAKE_DIR does not exist: {AMAZON_BRAKET_QDMI_CMAKE_DIR}"
-    raise FileNotFoundError(msg)
-
-del dist, located_include_dir, resolved_include_dir
+AMAZON_BRAKET_QDMI_LIBRARY_PATH = _library
+AMAZON_BRAKET_QDMI_CMAKE_DIR = (_DATA / "share" / "cmake").resolve(strict=True)
