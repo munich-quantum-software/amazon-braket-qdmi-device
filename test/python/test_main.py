@@ -15,12 +15,14 @@
 #
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-"""Tests for the Python distribution of the Amazon Braket QDMI device library."""
+"""Tests for the QDMI device command line interface."""
 
 from __future__ import annotations
 
-import importlib.metadata
+from importlib.metadata import version
 from typing import TYPE_CHECKING
+
+import pytest
 
 from amazon.braket.qdmi import (
     AMAZON_BRAKET_QDMI_CATALOG_PATH,
@@ -30,48 +32,47 @@ from amazon.braket.qdmi import (
 )
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from pytest_console_scripts import ScriptRunner
 
 
 def test_cli_help(script_runner: ScriptRunner) -> None:
-    """Test CLI with --help."""
+    """Show the same help with no arguments and with --help."""
     result = script_runner.run(["amazon-braket-qdmi", "--help"])
     assert result.success
     assert "Command line interface" in result.stdout
     assert "--include_dir" in result.stdout
     assert "--catalog_path" in result.stdout
+    default = script_runner.run(["amazon-braket-qdmi"])
+    assert default.success
+    assert default.stdout == result.stdout
+
+
+def test_cli_exclusive_paths(script_runner: ScriptRunner) -> None:
+    """Reject requests for more than one path."""
+    result = script_runner.run(["amazon-braket-qdmi", "--include_dir", "--lib_path"])
+    assert result.returncode == 2
 
 
 def test_cli_version(script_runner: ScriptRunner) -> None:
     """Test CLI with --version."""
     result = script_runner.run(["amazon-braket-qdmi", "--version"])
     assert result.success
-    assert result.stdout.strip() == importlib.metadata.version("amazon-braket-qdmi")
+    assert result.stdout.strip() == version("amazon-braket-qdmi")
 
 
-def test_cli_include_dir(script_runner: ScriptRunner) -> None:
-    """Test CLI with --include_dir."""
-    result = script_runner.run(["amazon-braket-qdmi", "--include_dir"])
+@pytest.mark.parametrize(
+    ("option", "expected"),
+    [
+        ("--include_dir", AMAZON_BRAKET_QDMI_INCLUDE_DIR),
+        ("--cmake_dir", AMAZON_BRAKET_QDMI_CMAKE_DIR),
+        ("--lib_path", AMAZON_BRAKET_QDMI_LIBRARY_PATH),
+        ("--catalog_path", AMAZON_BRAKET_QDMI_CATALOG_PATH),
+    ],
+)
+def test_cli_path(script_runner: ScriptRunner, option: str, expected: Path) -> None:
+    """Print only the requested path."""
+    result = script_runner.run(["amazon-braket-qdmi", option])
     assert result.success
-    assert str(AMAZON_BRAKET_QDMI_INCLUDE_DIR) in result.stdout
-
-
-def test_cli_cmake_dir(script_runner: ScriptRunner) -> None:
-    """Test CLI with --cmake_dir."""
-    result = script_runner.run(["amazon-braket-qdmi", "--cmake_dir"])
-    assert result.success
-    assert str(AMAZON_BRAKET_QDMI_CMAKE_DIR) in result.stdout
-
-
-def test_cli_lib_path(script_runner: ScriptRunner) -> None:
-    """Test CLI with --lib_path."""
-    result = script_runner.run(["amazon-braket-qdmi", "--lib_path"])
-    assert result.success
-    assert str(AMAZON_BRAKET_QDMI_LIBRARY_PATH) in result.stdout
-
-
-def test_cli_catalog_path(script_runner: ScriptRunner) -> None:
-    """Test CLI with --catalog_path."""
-    result = script_runner.run(["amazon-braket-qdmi", "--catalog_path"])
-    assert result.success
-    assert str(AMAZON_BRAKET_QDMI_CATALOG_PATH) in result.stdout
+    assert result.stdout.strip() == str(expected)

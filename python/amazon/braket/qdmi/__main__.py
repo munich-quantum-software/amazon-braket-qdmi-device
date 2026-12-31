@@ -18,8 +18,7 @@
 """Command line interface for the Amazon Braket QDMI device library."""
 
 import argparse
-import importlib.metadata
-import sys
+from importlib.metadata import version
 
 from . import (
     AMAZON_BRAKET_QDMI_CATALOG_PATH,
@@ -32,17 +31,15 @@ from . import (
 def main() -> None:
     """Print the selected installed path or package version."""
     parser = argparse.ArgumentParser(prog="amazon-braket-qdmi", description=__doc__)
-    if sys.version_info >= (3, 14):
-        parser.suggest_on_error = True
     options = parser.add_mutually_exclusive_group()
-    options.add_argument("--version", action="version", version=importlib.metadata.version("amazon-braket-qdmi"))
+    options.add_argument("--version", action="version", version=version("amazon-braket-qdmi"))
     for option, path, resource in (
-        ("include_dir", AMAZON_BRAKET_QDMI_INCLUDE_DIR, "C and C++ headers"),
-        ("cmake_dir", AMAZON_BRAKET_QDMI_CMAKE_DIR, "CMake package directory"),
-        ("lib_path", AMAZON_BRAKET_QDMI_LIBRARY_PATH, "native device library"),
-        ("catalog_path", AMAZON_BRAKET_QDMI_CATALOG_PATH, "device catalogue"),
+        ("--include_dir", AMAZON_BRAKET_QDMI_INCLUDE_DIR, "C and C++ headers"),
+        ("--cmake_dir", AMAZON_BRAKET_QDMI_CMAKE_DIR, "CMake package directory"),
+        ("--lib_path", AMAZON_BRAKET_QDMI_LIBRARY_PATH, "native device library"),
+        ("--catalog_path", AMAZON_BRAKET_QDMI_CATALOG_PATH, "device catalogue"),
     ):
-        options.add_argument(f"--{option}", dest="path", action="store_const", const=path, help=resource)
+        options.add_argument(option, dest="path", action="store_const", const=path, help=resource)
     args = parser.parse_args()
     if args.path is None:
         parser.print_help()
