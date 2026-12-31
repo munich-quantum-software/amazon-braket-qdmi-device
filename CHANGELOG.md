@@ -12,6 +12,7 @@ releases may include breaking changes.
 
 ### Added
 
+- ✨ Read device status and queue length with one Braket `GetDevice` request
 - ✨ Expose fidelities and coherence times for AQT, IonQ, and Rigetti devices,
   and gate and readout durations for AQT and IonQ ([#403]) ([**@burgholzer**])
 
