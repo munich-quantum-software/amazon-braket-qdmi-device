@@ -29,9 +29,12 @@ Amazon Braket gate-model QPU or simulator
 
 The device schema returned by `GetDevice` determines the QDMI sites,
 connectivity, operations, and calibration data. Static properties are cached for
-the session; open a new session to refresh them. Explicit device status and
-queue-length queries refresh `GetDevice`. Results use the S3 location returned
-by Amazon Braket.
+the session. Open a new session to refresh them. Device status and queue length
+come from the same `GetDevice` response. Overlapping queries in one session can
+share a request. Each subsequent status or queue query refreshes both values.
+Cached properties remain accessible during a refresh.
+
+Results use the S3 location returned by Amazon Braket.
 
 ### Concurrent submission
 

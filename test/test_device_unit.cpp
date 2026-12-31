@@ -166,6 +166,14 @@ struct AMAZON_BRAKET_QDMI_Device_Job_TestAccess {
 };
 
 struct AMAZON_BRAKET_QDMI_Device_Session_TestAccess {
+  // Pause a status query just before it acquires the fetch lock.
+  static auto pendingStatusQuery(AMAZON_BRAKET_QDMI_Device_Session session) {
+    const std::scoped_lock lock(session->cachedArchitectureMutex_);
+    return [session, generation = session->deviceGeneration_] {
+      return session->refreshDevice(true, generation);
+    };
+  }
+
   static auto
   setResultExecutor(AMAZON_BRAKET_QDMI_Device_Session session,
                     std::unique_ptr<Aws::Utils::Threading::Executor> executor)
@@ -4030,6 +4038,8 @@ TEST_F(AmazonBraketQDMILocalJobTest,
   AMAZON_BRAKET_QDMI_Device_Session_TestAccess::setClient(session,
                                                           std::move(stub));
 
+  const auto pending =
+      AMAZON_BRAKET_QDMI_Device_Session_TestAccess::pendingStatusQuery(session);
   size_t numQubits = 0;
   ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_query_device_property(
                 session, QDMI_DEVICE_PROPERTY_QUBITSNUM, sizeof(numQubits),
@@ -4040,6 +4050,8 @@ TEST_F(AmazonBraketQDMILocalJobTest,
                 session, QDMI_DEVICE_PROPERTY_QUBITSNUM, sizeof(numQubits),
                 &numQubits, nullptr),
             QDMI_SUCCESS);
+  // The successful architecture read also supplied the pending status.
+  EXPECT_EQ(pending(), QDMI_SUCCESS);
   EXPECT_EQ(stubPtr->calls(), 1U);
   QDMI_Device_Status status = QDMI_DEVICE_STATUS_OFFLINE;
   EXPECT_EQ(AMAZON_BRAKET_QDMI_device_session_query_device_property(
