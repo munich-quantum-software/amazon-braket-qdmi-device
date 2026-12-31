@@ -1,123 +1,111 @@
 # Amazon Braket QDMI Device Agent Guide
 
-Follow this guide and the nearest scoped `AGENTS.md`. Use
-[`docs/development.md`](docs/development.md) for build, test, and documentation
-commands. Keep this file focused on repository-specific guardrails.
+Follow the nearest scoped `AGENTS.md`. Use
+[development and testing](docs/development.md) for commands and
+[capabilities](docs/capabilities.md) for supported behavior. For test-contract
+audits, follow [the audit procedure](.agent/AUDITS.md) and its
+[template](.agent/audits/TEMPLATE.md). Keep evidence separate from remediation.
 
-## Repository Layout
+## Scope and design
 
-- `include/amazon-braket-qdmi-device/` and `src/` contain the C++ implementation
-  and Amazon Braket-specific QDMI constants.
-- `python/amazon/braket/qdmi/` contains the Python package; `config/` contains
-  the installed device catalogue.
-- `test/` contains GoogleTest and pytest tests, including optional live tests.
-- `cmake/`, `CMakeLists.txt`, and `pyproject.toml` define builds. Keep generated
-  output in `build/` and `docs/_build/`, never in commits.
+- Inspect the working tree and preserve unrelated changes. Keep reviews and
+  audits read-only unless changes are requested. Complete authorized work
+  through validation. If blocked, finish independent checks and report the gap.
+- Trace a real caller through QDMI, the AWS request and S3 result retrieval.
+  Check failure paths, ownership and cancellation. Preserve released contracts
+  and deliberate limits. Check whether a constraint comes only from a fixture or
+  an unreleased design.
+- Prevent unnecessary work at its source before adding a check, adapter or
+  cache. Prefer C++20, AWS SDK and MQT Core facilities. Check each consumer in
+  isolation for unnecessary dependencies. Keep unrelated upgrades and cleanup
+  separate.
+- After a substantial change, revisit the largest remaining cost or complexity.
+  Test the strongest simpler alternative with a real caller. Continue within
+  scope while a feasible check could materially change the decision.
 
-## Working Principles
+## Amazon Braket contracts
 
-- Inspect the worktree before editing and preserve unrelated user changes. Do
-  not broaden a task into dependency upgrades or unrelated cleanup.
-- Prefer the smallest change that fully solves the problem. Reuse existing code,
-  C++20 facilities, and the AWS SDK before adding abstractions or settings.
-- Follow documented policy. Neighboring code shows existing practice but does
-  not override current instructions.
-- Do not leak conversation, prompt, or iteration history into code comments,
-  pull request descriptions, or other maintainer-facing prose. Write for readers
-  who have not seen the conversation.
-- Prefer comments that explain the current behavior and rationale. Avoid
-  past-facing wording such as "preserve the existing behavior"; explain the
-  actual backwards-compatibility constraint instead.
-- Use short sentences, active voice, and one established term per concept.
-  Remove words that add no meaning. Preserve the capitalization of QDMI, Amazon
-  Braket, QuantumTask, OpenQASM, AWS, and S3.
-- Add tests for changed behavior or a concrete regression, not provisional
-  implementation choices. Keep tests in `test/` and start with focused checks.
-- Keep cleanup separate from behavior changes unless correctness requires both.
-  Remove obsolete scaffolding and suppressions; retain only narrow, justified
-  exceptions.
-- Keep documentation at its existing source of truth. Link to it instead of
-  repeating the same contract in several pages.
-- Group related changes in a concise changelog entry about user-visible
-  behavior. Include the PR and every human contributor as
-  `([#123]) ([**@username**])` and define their links at the bottom of
-  `CHANGELOG.md`. Omit the trailing period after the contributor links.
-- Never edit generated or template-managed files. Make template changes in the
-  owning repository.
-- For test-contract audits, read `.agent/AUDITS.md` and use
-  `.agent/audits/TEMPLATE.md`. Keep audit evidence separate from remediation.
+- Preserve the QDMI C ABI, `AMAZON_BRAKET_` prefix and
+  [device IDs](docs/device_catalog.md), including `amazon.braket.default`. Never
+  let C++ exceptions cross the C boundary. Honor size queries, null checks,
+  handle validation and status codes.
+- In `src/` and `include/amazon-braket-qdmi-device/`, preserve process-wide AWS
+  SDK initialization and shutdown, request lifetimes, session isolation,
+  credential refresh and synchronization of caches. Distinguish the device ARN's
+  Region, client Region, S3 destination and reservation ARN. Freeing a handle
+  does not cancel remote work.
+- A QDMI job maps to one QuantumTask. Check
+  [ProgramSet limits](docs/usage.md#multiple-circuits) before submission. MQT
+  Core can split larger groups. Preserve input indices, partial successes and
+  the QuantumTask ARN. Failed result downloads must not repeat execution. Check
+  both static classical layouts and the
+  [measured-qubit fallback](docs/api.md#job-results).
+- Keep `amazon.braket.qdmi` and its discovery entry point stable. Check
+  `python/amazon/braket/qdmi/` against the installed catalogue generated from
+  `cmake/amazon-braket-qdmi-device.qdmi.json.in`.
+- Use C++ casts, `///` for Doxygen at declarations, `//` for implementation
+  comments and Google-style Python docstrings. Fix Ruff and ty findings at the
+  source. Keep suppressions narrow and justified.
 
-## C++ and QDMI Contracts
+## Offline validation
 
-The project targets C++20. Use `///` for documentation comments and keep API
-documentation at the declaration. Explain only details that names and signatures
-do not convey. Use C++ casts, not C-style casts.
+- Extend tests in `test/` for observable behavior and concrete regressions. Use
+  injected AWS clients and independent expectations. Before removing tests,
+  check which remaining assertions cover each distinct failure.
+- Use `uv sync --locked --only-group dev` for dependencies. Nox package builds
+  and CMake share `build/`. Run them sequentially in a checkout. Keep generated
+  files out of commits.
+- Run `cmake --preset release`, `cmake --build --preset release` and
+  `ctest --preset release`. Keep `BUILD_AMAZON_BRAKET_LIVE_TESTS=OFF` and never
+  reuse a live build for offline tests. Use `-R DeviceConformance` for shared
+  QDMI checks and `cmake -P test/install.cmake` for the installed consumer.
+- Start with `uvx nox -s tests-3.14 -- <path>`. Use `uvx nox -s tests minimums`
+  for the supported matrix. Keep the `live` marker excluded.
+- For performance claims, measure end-to-end cost, request counts and output
+  quality. Compare the baseline and candidate on the original workload, an
+  independent case and one that could regress. Report variation and keep
+  experiments outside the repository.
+- Run `uvx nox -s lint` after each batch of changes. For C++ changes, reproduce
+  the [shared Clang linter](.github/workflows/ci.yml) on every line of each
+  changed file. Report existing diagnostics. Inspect formatter edits and rerun
+  affected checks.
 
-Preserve the QDMI C ABI, the `AMAZON_BRAKET_` symbol prefix, and the stable
-`amazon.braket.default` device ID. No C++ exception may cross the C boundary.
-Preserve size-query behavior, handle validation, status codes, and null checks.
+## Live AWS access
 
-AWS SDK initialization and shutdown are process-wide. Preserve singleton and
-request lifetimes, session isolation, credential-provider refresh, caches, and
-mutex protection. Device ARN region, client region, S3 result location, and
-reservation ARN are distinct inputs.
+- Require explicit authorization for the service, device, Region and spending
+  scope, including metadata-only catalogue queries. Live tests can create paid
+  QuantumTasks and S3 objects. Verify the credential source before access.
+- Use the AWS credential provider chain and short-lived credentials. Never print
+  or commit credentials, tokens, account IDs, bucket names or private device
+  details. Use the automatic regional result bucket unless testing an explicit
+  destination override.
+- Keep CI metadata checks separate from paid execution. The
+  [SV1 smoke test](docs/development.md#continuous-integration) requires a fresh
+  authorized manual dispatch on `main` and an offline-tested wheel. Limit it to
+  one optimizer step on four qubits at 100 shots and at most 20 submissions.
+  Reruns do not authorize new submissions.
 
-## Build and Validation
+## Documentation and contributions
 
-Run offline tests by default. Configure with
-`-DBUILD_AMAZON_BRAKET_LIVE_TESTS=OFF`; do not reuse a live-test configuration
-for an offline run. The development guide lists the native and Python commands.
-Use its dedicated Nox session to build documentation and the Doxygen API.
-
-Nox package builds and direct CMake builds share `build/`. Do not run them
-concurrently in the same checkout. For dependency-only setup, use
-`uv sync --locked --only-group dev`.
-
-- Run `uvx nox -s lint` after each completed batch of changes. Inspect and keep
-  only relevant formatter changes, then rerun the check.
-- For C++ changes, reproduce `.github/workflows/cpp-linter.yml` against every
-  line of each changed file. Changed-line checks alone are insufficient. Report
-  existing diagnostics; do not hide them with broad suppressions.
-- Run focused Python tests with `uvx nox -s tests-3.14 -- <test path>`. Use
-  `uvx nox -s tests minimums` for the supported Python matrix.
-- Use Google-style Python docstrings. Preserve the `amazon.braket.qdmi`
-  namespace and stable entry point. Fix Ruff and ty findings where possible.
-
-### Live AWS Access
-
-Live tests can create paid tasks and S3 objects. Run them only with explicit
-authorization for the service, device, Region, and spending scope. Verify the
-selected credential source first. Metadata-only catalogue tests also contact AWS
-and require authorization.
-
-Use the AWS credential provider chain and short-lived credentials. Never print
-or commit credentials, tokens, account IDs, bucket names, or private device
-details. Use the automatic regional result bucket unless an explicit destination
-override is under test. Keep live and offline test selections separate.
-
-## Git and GitHub
-
-- Keep commits focused. Start subjects with a gitmoji and an imperative verb;
-  target 50 characters and never exceed 72. Use the body for constraints and
-  non-obvious decisions, not a description of every changed line.
-- Sign commits and annotated tags with the configured key. Verify commits with
-  `git verify-commit HEAD` before pushing; never bypass a signing failure.
-- Preserve human attribution. Use `Assisted-by` for AI assistance, never an AI
-  `Co-authored-by` trailer.
-- Push, open or merge PRs, and post public text only within the human's explicit
-  authorization. Request new authority before expanding that scope.
-- Start every agent-authored or agent-edited public text body with
-  `🤖 *AI text below* 🤖`; titles are exempt. State how AI assisted the work and
-  leave acceptance and responsibility with the human reviewer.
-- Use the PR template, appropriate labels, and the requested assignee. Do not
-  invent checklist items or attest to human review on the user's behalf.
-- Do not work on `good first issue` tasks or post repetitive reviews.
-- A push does not authorize CI monitoring. Verify the remote head, report the
-  available status, and stop unless monitoring was requested.
-
-## Handoff
-
-Inspect the final diff and worktree. Report what changed and each check run,
-including failures or checks that could not run. Distinguish local validation,
-live AWS validation, and hosted CI for the final head. Do not describe queued
-checks or checks from an older commit as passing validation of the new head.
+- Explain current behavior in established terms. Keep prompts and review history
+  out of public text. Change generated files at their source and shared
+  templates in the owning repository. Build documentation with
+  `uvx nox --non-interactive -s docs`. Mark cells requiring credentials or Slurm
+  with `:tags: [skip-execution]`.
+- Group related user-visible changes in `CHANGELOG.md`. End entries with the PR
+  and all human contributor links, e.g. `([#123]) ([**@username**])`, without a
+  period. Define links at the bottom.
+- Start focused commits with a gitmoji and an imperative subject. Aim for 50
+  characters, maximum 72. Sign commits and annotated tags. Verify each commit
+  with `git verify-commit HEAD` before pushing. Never bypass signing. Preserve
+  human attribution. Use `Assisted-by` for AI, never `Co-authored-by`.
+- Require explicit authorization to push, publish, merge or expand scope. Start
+  every agent-authored or agent-edited public text body with
+  `🤖 *AI text below* 🤖`. Titles are exempt. Follow the applicable PR template,
+  describe AI assistance, apply appropriate labels and use the requested
+  assignee. Never invent checklist items or attest to human review. Do not work
+  on `good first issue` tasks or post repetitive reviews.
+- Inspect the final diff and status. After an authorized push, verify the remote
+  head. Distinguish local, live AWS and hosted checks for that revision,
+  including gaps. Never count queued or earlier runs as passes. Monitor CI only
+  on request.
