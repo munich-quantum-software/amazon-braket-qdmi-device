@@ -17,9 +17,8 @@ releases may include breaking changes.
 
 ### Changed
 
-- ⚡ Share a `GetDevice` request across overlapping status and queue queries in
-  one session and keep cached properties available during the refresh ([#405])
-  ([**@burgholzer**])
+- ⚡ Keep cached device properties and submissions available while a device
+  status or queue query is in flight ([#405]) ([**@burgholzer**])
 - ⚡ Reduce status requests for queued Braket ProgramSets while waiting for
   results ([#404]) ([**@burgholzer**])
 - ⚡ Reduce `GetQuantumTask` requests when waiting for several long-running

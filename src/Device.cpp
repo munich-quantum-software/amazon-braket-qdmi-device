@@ -959,40 +959,57 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::fetchDeviceArchitecture(
   if (deviceArn_.empty() || client_ == nullptr) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
-  size_t generation = 0;
-  {
+  // Published handles never change. A status refresh need not delay their use.
+  if (!refreshStatus) {
     const std::scoped_lock lock(cachedArchitectureMutex_);
-    if (!refreshStatus && cachedArchitecture_) {
+    if (cachedArchitecture_) {
       return QDMI_SUCCESS;
     }
-    generation = deviceGeneration_;
   }
-
-  return refreshDevice(refreshStatus, generation);
-} catch (...) {
-  return statusFromCurrentException();
-}
-
-auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::refreshDevice(
-    const bool refreshStatus, const size_t generation) const -> QDMI_STATUS {
   const std::scoped_lock fetchLock(architectureFetchMutex_);
-  bool haveArchitecture = false;
+
+  // Keep a complete architecture in the device session. QDMI site and
+  // operation handles remain valid for the lifetime of that session. The
+  // process-wide cache shares simulator architectures across sessions.
+  std::shared_ptr<amazon::braket::qdmi::DeviceArchitecture> localArch;
   {
     const std::scoped_lock lock(cachedArchitectureMutex_);
-    // An overlapping GetDevice supplies both status and queue length.
-    if (generation != deviceGeneration_) {
-      return QDMI_SUCCESS;
-    }
-    if (!cachedArchitecture_) {
+    if (cachedArchitecture_ == nullptr) {
       cachedArchitecture_ =
           amazon::braket::qdmi::Device::get().getCachedArchitecture(deviceArn_);
     }
-    haveArchitecture = cachedArchitecture_ != nullptr;
-    if (haveArchitecture && !refreshStatus) {
-      return QDMI_SUCCESS;
-    }
+    localArch = cachedArchitecture_;
   }
 
+  if (localArch != nullptr) {
+    if (!refreshStatus) {
+      return QDMI_SUCCESS;
+    }
+    // Architecture cache hit: refresh only the mutable device status and queue
+    // length. Replacing a QPU architecture here would invalidate handles that
+    // the caller obtained from an earlier property query.
+    Aws::Braket::Model::GetDeviceRequest request;
+    request.SetDeviceArn(deviceArn_.c_str());
+    auto outcome = client_->GetDevice(request);
+    if (!outcome.IsSuccess()) {
+      return mapBraketServiceError(outcome.GetError(), "Braket GetDevice");
+    }
+    const auto& device = outcome.GetResult();
+    const auto queueLength = getTotalQueueLength(device);
+    const auto qdmiStatus = computeQDMIStatusFromDevice(
+        device, !reservationArn_.empty(), queueLength);
+    if (!qdmiStatus.has_value()) {
+      return QDMI_ERROR_NOTSUPPORTED;
+    }
+    braketDeviceStatus_.store(*qdmiStatus);
+    {
+      const std::scoped_lock lock(cachedArchitectureMutex_);
+      queueLength_ = queueLength;
+    }
+    return QDMI_SUCCESS;
+  }
+
+  // Request the complete architecture on a cache miss.
   Aws::Braket::Model::GetDeviceRequest request;
   request.SetDeviceArn(deviceArn_.c_str());
 
@@ -1003,30 +1020,20 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::refreshDevice(
 
   const auto& device = outcome.GetResult();
 
-  const auto queueLength = getTotalQueueLength(device);
-  const auto qdmiStatus = computeQDMIStatusFromDevice(
-      device, !reservationArn_.empty(), queueLength);
-  if (!qdmiStatus.has_value()) {
-    return QDMI_ERROR_NOTSUPPORTED;
-  }
-  const auto publishStatus = [&] {
-    braketDeviceStatus_ = *qdmiStatus;
-    queueLength_ = queueLength;
-    ++deviceGeneration_;
-  };
-  if (haveArchitecture) {
-    // Keep published handles valid for the session.
-    const std::scoped_lock lock(cachedArchitectureMutex_);
-    publishStatus();
-    return QDMI_SUCCESS;
-  }
-
   // Create new cached architecture
   auto architecture =
       std::make_shared<amazon::braket::qdmi::DeviceArchitecture>();
   architecture->name = device.GetDeviceName();
   architecture->provider = device.GetProviderName();
   architecture->deviceType = device.GetDeviceType();
+
+  const auto queueLength = getTotalQueueLength(device);
+  const auto qdmiStatus = computeQDMIStatusFromDevice(
+      device, !reservationArn_.empty(), queueLength);
+  if (!qdmiStatus.has_value()) {
+    return QDMI_ERROR_NOTSUPPORTED;
+  }
+  braketDeviceStatus_.store(*qdmiStatus);
 
   // Parse session device properties JSON
   const auto& propertiesStr = device.GetDeviceCapabilities();
@@ -1068,9 +1075,11 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::refreshDevice(
                                                                 architecture);
     }
     cachedArchitecture_ = std::move(architecture);
-    publishStatus();
+    queueLength_ = queueLength;
   }
   return QDMI_SUCCESS;
+} catch (...) {
+  return statusFromCurrentException();
 }
 
 /**
@@ -1570,12 +1579,10 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::queryDeviceProperty(
   // Snapshot the shared_ptr under the lock
   std::shared_ptr<amazon::braket::qdmi::DeviceArchitecture> arch;
   std::optional<size_t> queueLength;
-  QDMI_Device_Status status{};
   {
     const std::scoped_lock lock(cachedArchitectureMutex_);
     arch = cachedArchitecture_;
     queueLength = queueLength_;
-    status = braketDeviceStatus_;
   }
 
   ADD_SINGLE_VALUE_PROPERTY(QDMI_DEVICE_PROPERTY_ISFULLYCONNECTED, bool,
@@ -1600,7 +1607,8 @@ auto AMAZON_BRAKET_QDMI_Device_Session_impl_d::queryDeviceProperty(
                       value, sizeRet)
   // Return device status from Amazon Braket (mutable, per-query)
   ADD_SINGLE_VALUE_PROPERTY(QDMI_DEVICE_PROPERTY_STATUS, QDMI_Device_Status,
-                            status, prop, size, value, sizeRet)
+                            braketDeviceStatus_.load(), prop, size, value,
+                            sizeRet)
   if (prop == QDMI_DEVICE_PROPERTY_QUEUELENGTH) {
     if (!queueLength.has_value()) {
       return QDMI_ERROR_NOTSUPPORTED;

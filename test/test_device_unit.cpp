@@ -166,12 +166,8 @@ struct AMAZON_BRAKET_QDMI_Device_Job_TestAccess {
 };
 
 struct AMAZON_BRAKET_QDMI_Device_Session_TestAccess {
-  // Pause a status query just before it acquires the fetch lock.
-  static auto pendingStatusQuery(AMAZON_BRAKET_QDMI_Device_Session session) {
-    const std::scoped_lock lock(session->cachedArchitectureMutex_);
-    return [session, generation = session->deviceGeneration_] {
-      return session->refreshDevice(true, generation);
-    };
+  static auto holdFetchLock(AMAZON_BRAKET_QDMI_Device_Session session) {
+    return std::unique_lock{session->architectureFetchMutex_};
   }
 
   static auto
@@ -4038,20 +4034,24 @@ TEST_F(AmazonBraketQDMILocalJobTest,
   AMAZON_BRAKET_QDMI_Device_Session_TestAccess::setClient(session,
                                                           std::move(stub));
 
-  const auto pending =
-      AMAZON_BRAKET_QDMI_Device_Session_TestAccess::pendingStatusQuery(session);
   size_t numQubits = 0;
   ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_query_device_property(
                 session, QDMI_DEVICE_PROPERTY_QUBITSNUM, sizeof(numQubits),
                 &numQubits, nullptr),
             QDMI_SUCCESS);
   EXPECT_EQ(numQubits, 4U);
-  EXPECT_EQ(AMAZON_BRAKET_QDMI_device_session_query_device_property(
-                session, QDMI_DEVICE_PROPERTY_QUBITSNUM, sizeof(numQubits),
-                &numQubits, nullptr),
-            QDMI_SUCCESS);
-  // The successful architecture read also supplied the pending status.
-  EXPECT_EQ(pending(), QDMI_SUCCESS);
+  // A refresh holds the fetch lock for the entire network request.
+  auto refresh =
+      AMAZON_BRAKET_QDMI_Device_Session_TestAccess::holdFetchLock(session);
+  auto cached = std::async(std::launch::async, [this, &numQubits] {
+    return AMAZON_BRAKET_QDMI_device_session_query_device_property(
+        session, QDMI_DEVICE_PROPERTY_QUBITSNUM, sizeof(numQubits), &numQubits,
+        nullptr);
+  });
+  EXPECT_EQ(cached.wait_for(std::chrono::seconds{5}),
+            std::future_status::ready);
+  refresh.unlock();
+  EXPECT_EQ(cached.get(), QDMI_SUCCESS);
   EXPECT_EQ(stubPtr->calls(), 1U);
   QDMI_Device_Status status = QDMI_DEVICE_STATUS_OFFLINE;
   EXPECT_EQ(AMAZON_BRAKET_QDMI_device_session_query_device_property(
