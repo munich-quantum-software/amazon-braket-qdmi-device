@@ -132,10 +132,14 @@ jobs:
     name: 🐍 Test
     needs: change-detection
     if: fromJSON(needs.change-detection.outputs.run-python-tests)
+    strategy:
+      fail-fast: false
+      matrix:
+        runs-on: [ubuntu-26.04, ubuntu-26.04-arm, windows-2025]
     uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-python-tests.yml@13350d1839a72acdcc87c1b12a9239faf5899b5d # v3.1.2
     with:
       apt-packages: libcurl4-openssl-dev
-      runs-on: ubuntu-26.04
+      runs-on: ${{ matrix.runs-on }}
       sessions: '["tests", "minimums"]'
       draft-sessions: '["tests-3.14", "tests-3.15", "minimums-3.15"]'
 
