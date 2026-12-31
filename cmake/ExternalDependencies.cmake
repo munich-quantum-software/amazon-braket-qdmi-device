@@ -37,9 +37,9 @@ if(BUILD_AMAZON_BRAKET_TESTS)
 endif()
 
 # cmake-format: off
-set(QDMI_MINIMUM_VERSION 1.4.1 CACHE STRING "Minimum QDMI version")
+set(QDMI_MINIMUM_VERSION 1.5.0 CACHE STRING "Minimum QDMI version")
 # QDMI source revision.
-set(QDMI_REV "v1.4.1"
+set(QDMI_REV "c2c7217325aa8882657bd576f1c2a8c4869f794f"
     CACHE STRING "QDMI identifier (tag, branch or commit hash)")
 set(QDMI_REPO_OWNER "Munich-Quantum-Software-Stack"
     CACHE STRING "QDMI repository owner (change when using a fork)")

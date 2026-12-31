@@ -101,6 +101,16 @@ device = open_device("amazon.braket.sv1", request_timeout_ms=30_000)
 parameters = job_parameters(output_s3_uri="s3://my-bucket/my-prefix")
 ```
 
+With
+[MQT Core's status snapshot API](https://github.com/munich-quantum-toolkit/core/pull/4226),
+one `GetDevice` request supplies both observations. A missing field is `None`. A
+queue length of zero means the queue is empty.
+
+```python
+snapshot = device.status_snapshot()
+print(snapshot.status, snapshot.queue_length)
+```
+
 To get counts in program order for a gate circuit or
 [a supported QIR program](https://mqt.readthedocs.io/projects/core/latest/mlir/mqt_compiler_collection.html#compile-a-qir-program),
 call

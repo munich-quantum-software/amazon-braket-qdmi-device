@@ -51,6 +51,7 @@
 #include "aws/braket/model/CancelQuantumTaskResult.h"
 #include "aws/braket/model/CreateQuantumTaskRequest.h"
 #include "aws/braket/model/CreateQuantumTaskResult.h"
+#include "aws/braket/model/DeviceQueueInfo.h"
 #include "aws/braket/model/DeviceStatus.h"
 #include "aws/braket/model/DeviceType.h"
 #include "aws/braket/model/GetDeviceRequest.h"
@@ -4165,6 +4166,26 @@ TEST_F(AmazonBraketQDMILocalJobTest,
             QDMI_ERROR_INVALIDARGUMENT);
 }
 
+TEST_F(AmazonBraketQDMILocalJobTest,
+       StatusSnapshotDistinguishesMissingQueueFromZero) {
+  Aws::Braket::Model::GetDeviceResult result;
+  result.SetDeviceType(Aws::Braket::Model::DeviceType::SIMULATOR);
+  result.SetDeviceStatus(Aws::Braket::Model::DeviceStatus::PAUSED);
+  result.SetDeviceCapabilities(
+      std::string{amazon::braket::qdmi::test::SV1}.c_str());
+  AMAZON_BRAKET_QDMI_Device_Session_TestAccess::setClient(
+      session, std::make_unique<StubGetDeviceClient>(std::move(result)));
+
+  QDMI_Device_Status_Snapshot snapshot{};
+  ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_query_device_property(
+                session, QDMI_DEVICE_PROPERTY_STATUSSNAPSHOT, sizeof(snapshot),
+                &snapshot, nullptr),
+            QDMI_SUCCESS);
+  EXPECT_EQ(snapshot.has_status, 1);
+  EXPECT_EQ(snapshot.status, QDMI_DEVICE_STATUS_BUSY);
+  EXPECT_EQ(snapshot.has_queue_length, 0);
+}
+
 class DeviceStatusTest
     : public AmazonBraketQDMILocalJobTest,
       public testing::WithParamInterface<
@@ -4179,10 +4200,31 @@ TEST_P(DeviceStatusTest, QueriesNameAndRefreshesStatus) {
   result.SetDeviceStatus(braketStatus);
   result.SetDeviceCapabilities(
       std::string{amazon::braket::qdmi::test::SV1}.c_str());
+  result.AddDeviceQueueInfo(
+      Aws::Braket::Model::DeviceQueueInfo{}.WithQueueSize(">50"));
+  result.AddDeviceQueueInfo(
+      Aws::Braket::Model::DeviceQueueInfo{}.WithQueueSize("2"));
   auto stub = std::make_unique<StubGetDeviceClient>(std::move(result));
   const auto* const stubPtr = stub.get();
   AMAZON_BRAKET_QDMI_Device_Session_TestAccess::setClient(session,
                                                           std::move(stub));
+
+  QDMI_Device_Status_Snapshot snapshot{};
+  const auto query = [&](size_t size, void* value, size_t* sizeRet) {
+    return AMAZON_BRAKET_QDMI_device_session_query_device_property(
+        session, QDMI_DEVICE_PROPERTY_STATUSSNAPSHOT, size, value, sizeRet);
+  };
+  size_t bytes = 0;
+  ASSERT_EQ(query(0, nullptr, &bytes), QDMI_SUCCESS);
+  ASSERT_EQ(bytes, sizeof(snapshot));
+  EXPECT_EQ(query(bytes - 1, &snapshot, nullptr), QDMI_ERROR_INVALIDARGUMENT);
+  EXPECT_EQ(stubPtr->calls(), 0U);
+  ASSERT_EQ(query(bytes, &snapshot, nullptr), QDMI_SUCCESS);
+  EXPECT_EQ(snapshot.has_status, 1);
+  EXPECT_EQ(snapshot.status, expectedStatus);
+  EXPECT_EQ(snapshot.has_queue_length, 1);
+  EXPECT_EQ(snapshot.queue_length, 52U);
+  EXPECT_EQ(stubPtr->calls(), 1U);
 
   size_t nameSize = 0;
   ASSERT_EQ(AMAZON_BRAKET_QDMI_device_session_query_device_property(

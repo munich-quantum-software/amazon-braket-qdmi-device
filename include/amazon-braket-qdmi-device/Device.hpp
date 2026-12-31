@@ -318,11 +318,6 @@ private:
   // A session publishes its site and operation handles only once.
   mutable std::mutex architectureFetchMutex_;
   mutable std::mutex cachedArchitectureMutex_;
-  mutable std::optional<size_t> queueLength_;
-
-  // Mutable device status (re-fetched per query, can change over time)
-  mutable std::atomic<QDMI_Device_Status> braketDeviceStatus_{
-      QDMI_DEVICE_STATUS_OFFLINE};
 
   std::unordered_map<AMAZON_BRAKET_QDMI_Device_Job,
                      std::unique_ptr<AMAZON_BRAKET_QDMI_Device_Job_impl_d>>
@@ -375,8 +370,10 @@ public:
                             S3Destination& destination) -> QDMI_STATUS;
 
 private:
-  /// Cache session metadata; refresh device status and queue length on request.
-  auto fetchDeviceArchitecture(bool refreshStatus) const -> QDMI_STATUS;
+  /// Cache the architecture and optionally return a fresh status snapshot.
+  auto
+  fetchDeviceArchitecture(QDMI_Device_Status_Snapshot* snapshot = nullptr) const
+      -> QDMI_STATUS;
 
   [[nodiscard]] auto getClient() const -> Aws::Braket::BraketClient* {
     return client_.get();
