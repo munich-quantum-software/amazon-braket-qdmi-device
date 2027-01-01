@@ -1,4 +1,4 @@
-# Copyright (c) 2025 - 2026 Munich Quantum Software Company GmbH
+# Copyright (c) 2025 - 2027 Munich Quantum Software Company GmbH
 # All rights reserved.
 #
 # Licensed under the Apache License v2.0 with LLVM Exceptions (the "License");
