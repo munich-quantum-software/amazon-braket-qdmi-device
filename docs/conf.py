@@ -1,4 +1,4 @@
-# Copyright (c) 2025 - 2026 Munich Quantum Software Company GmbH
+# Copyright (c) 2025 - 2027 Munich Quantum Software Company GmbH
 # All rights reserved.
 #
 # Licensed under the Apache License v2.0 with LLVM Exceptions (the "License");
@@ -34,7 +34,7 @@ if TYPE_CHECKING:
 
 project = "Amazon Braket QDMI Device"
 author = "Munich Quantum Software Company GmbH"
-project_copyright = "2025 - 2026 Munich Quantum Software Company GmbH"
+project_copyright = "2025 - 2027 Munich Quantum Software Company GmbH"
 repository = "https://github.com/munich-quantum-software/amazon-braket-qdmi-device/"
 version = importlib.metadata.version("amazon-braket-qdmi")
 device_export = "AMAZON_BRAKET_QDMI_EXPORT"
