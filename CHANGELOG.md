@@ -12,6 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
+- ✨ Read device status and queue length with one Braket `GetDevice` request
+  ([#406]) ([**@burgholzer**])
 - ✨ Expose fidelities and coherence times for AQT, IonQ, and Rigetti devices,
   and gate and readout durations for AQT and IonQ ([#403]) ([**@burgholzer**])
 
@@ -394,6 +396,7 @@ _This is the initial release of the `amazon-braket-qdmi-device` project._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#406]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/406
 [#405]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/405
 [#404]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/404
 [#403]: https://github.com/munich-quantum-software/amazon-braket-qdmi-device/pull/403

@@ -26,11 +26,12 @@ Dependency versions are declared in
 
 ## Build dependencies
 
-A source build needs a C++20 compiler and CMake 3.28 or later. CMake fetches
-QDMI 1.4.1. It uses an installed AWS SDK for C++ when a suitable version is
-available and fetches the SDK otherwise. Initial dependency downloads require
-network access. The AWS SDK uses platform HTTP and TLS libraries; Linux builds
-need libcurl and OpenSSL development packages. Native tests use GoogleTest.
+A source build needs a C++20 compiler and CMake 3.28 or later. CMake fetches the
+[QDMI revision with device status snapshots](https://github.com/Munich-Quantum-Software-Stack/QDMI/pull/644).
+It uses an installed AWS SDK for C++ when a suitable version is available and
+fetches the SDK otherwise. Initial dependency downloads require network access.
+The AWS SDK uses platform HTTP and TLS libraries; Linux builds need libcurl and
+OpenSSL development packages. Native tests use GoogleTest.
 
 Building the Python package also requires Python 3.11.5 or later and the build
 backend declared in `pyproject.toml`. Documentation uses Sphinx and Doxygen. See
